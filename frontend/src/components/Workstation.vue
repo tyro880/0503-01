@@ -81,17 +81,17 @@
               :class="{ 
                 'selected': selectedTea?.id === ing.id,
                 'out-of-stock': getStock(ing.id) <= 0,
-                'has-expired': hasExpired(ing.id),
                 [ing.id]: true
               }"
+              :title="hasExpired(ing.id) ? '部分库存变质，使用可能扣口碑' : ''"
               @click="selectTea(ing)"
             >
               <span class="tea-color-indicator" :class="ing.id"></span>
               <span class="ingredient-name pixel-text">{{ ing.name }}</span>
-              <span class="stock-badge pixel-text" :class="getStockClass(ing.id)">
+              <span class="stock-corner pixel-text" :class="getStockClass(ing.id)" v-if="getStock(ing.id) > 0">
                 {{ getStock(ing.id) }}
               </span>
-              <span class="expired-badge" v-if="hasExpired(ing.id)">⚠️</span>
+              <span class="expired-corner" v-if="hasExpired(ing.id)">⚠️</span>
             </div>
           </div>
         </div>
@@ -107,18 +107,18 @@
                 ing.id, 
                 { 
                   'selected': isToppingSelected(ing.id),
-                  'out-of-stock': getStock(ing.id) <= 0,
-                  'has-expired': hasExpired(ing.id)
+                  'out-of-stock': getStock(ing.id) <= 0
                 }
               ]"
+              :title="hasExpired(ing.id) ? '部分库存变质，使用可能扣口碑' : ''"
               @click="toggleTopping(ing)"
             >
               <span class="topping-emoji">{{ getToppingEmoji(ing.id) }}</span>
               <span class="ingredient-name pixel-text topping-label">{{ ing.name }}</span>
-              <span class="stock-badge pixel-text" :class="getStockClass(ing.id)">
+              <span class="stock-corner pixel-text" :class="getStockClass(ing.id)" v-if="getStock(ing.id) > 0">
                 {{ getStock(ing.id) }}
               </span>
-              <span class="expired-badge" v-if="hasExpired(ing.id)">⚠️</span>
+              <span class="expired-corner" v-if="hasExpired(ing.id)">⚠️</span>
             </div>
           </div>
         </div>
@@ -156,58 +156,81 @@
         </div>
       </div>
       
-      <div class="order-preview" v-if="currentOrder">
-        <h4 class="area-title pixel-text">当前订单</h4>
-        <div class="order-card pixel-border">
-          <div class="order-item">
-            <span class="order-label pixel-text">茶底:</span>
-            <span class="order-value pixel-text">{{ currentOrder.tea?.name || '-' }}</span>
-            <span 
-              class="check-icon"
-              :class="{ 'correct': hasCorrectTea }"
-            >
-              {{ hasCorrectTea ? '✓' : '○' }}
-            </span>
+      <div class="right-panel">
+        <div class="customer-demand" v-if="currentOrder">
+          <h4 class="area-title pixel-text demand-title">👤 顾客需求</h4>
+          <div class="demand-card pixel-border">
+            <div class="demand-item">
+              <span class="demand-label pixel-text">茶底:</span>
+              <span class="demand-value pixel-text">{{ currentOrder.tea?.name || '-' }}</span>
+            </div>
+            
+            <div class="demand-item" v-if="currentOrder.toppings?.length > 0">
+              <span class="demand-label pixel-text">配料:</span>
+              <span class="demand-value pixel-text">
+                {{ currentOrder.toppings?.map(t => t.name).join('、') || '-' }}
+              </span>
+            </div>
+            
+            <div class="demand-item" v-if="currentOrder.ice">
+              <span class="demand-label pixel-text">冰度:</span>
+              <span class="demand-value pixel-text">{{ currentOrder.ice?.name || '-' }}</span>
+            </div>
+            
+            <div class="demand-item" v-if="currentOrder.sugar">
+              <span class="demand-label pixel-text">糖度:</span>
+              <span class="demand-value pixel-text">{{ currentOrder.sugar?.name || '-' }}</span>
+            </div>
+            
+            <div class="demand-reward">
+              <span class="coin-icon">💰</span>
+              <span class="reward-text pixel-text">奖励: +{{ currentOrder.reward }}</span>
+            </div>
           </div>
-          
-          <div class="order-item" v-if="currentOrder.toppings?.length > 0">
-            <span class="order-label pixel-text">配料:</span>
-            <span class="order-value pixel-text">
-              {{ currentOrder.toppings?.map(t => t.name).join('、') || '-' }}
-            </span>
-            <span 
-              class="check-icon"
-              :class="{ 'correct': hasCorrectToppings }"
-            >
-              {{ hasCorrectToppings ? '✓' : '○' }}
-            </span>
-          </div>
-          
-          <div class="order-item" v-if="currentOrder.ice">
-            <span class="order-label pixel-text">冰度:</span>
-            <span class="order-value pixel-text">{{ currentOrder.ice?.name || '-' }}</span>
-            <span 
-              class="check-icon"
-              :class="{ 'correct': hasCorrectIce }"
-            >
-              {{ hasCorrectIce ? '✓' : '○' }}
-            </span>
-          </div>
-          
-          <div class="order-item" v-if="currentOrder.sugar">
-            <span class="order-label pixel-text">糖度:</span>
-            <span class="order-value pixel-text">{{ currentOrder.sugar?.name || '-' }}</span>
-            <span 
-              class="check-icon"
-              :class="{ 'correct': hasCorrectSugar }"
-            >
-              {{ hasCorrectSugar ? '✓' : '○' }}
-            </span>
-          </div>
-          
-          <div class="order-reward-info">
-            <span class="coin-icon">💰</span>
-            <span class="reward-text pixel-text">完成奖励: +{{ currentOrder.reward }}</span>
+        </div>
+        
+        <div class="making-progress">
+          <h4 class="area-title pixel-text progress-title">⚙️ 制作进度</h4>
+          <div class="progress-card pixel-border">
+            <div class="progress-item" :class="{ 'done': selectedTea }">
+              <span class="progress-icon">🍵</span>
+              <span class="progress-label pixel-text">茶底</span>
+              <span class="progress-dot" :class="{ 'filled': selectedTea }"></span>
+              <span class="progress-text pixel-text">
+                {{ selectedTea?.name || '未选择' }}
+              </span>
+              <span class="progress-check" v-if="selectedTea">✓</span>
+            </div>
+            
+            <div class="progress-item" :class="{ 'done': selectedToppings.length > 0 }">
+              <span class="progress-icon">🧋</span>
+              <span class="progress-label pixel-text">配料</span>
+              <span class="progress-dot" :class="{ 'filled': selectedToppings.length > 0 }"></span>
+              <span class="progress-text pixel-text">
+                {{ selectedToppings.length > 0 ? selectedToppings.map(t => t.name).join('、') : '未选择' }}
+              </span>
+              <span class="progress-check" v-if="selectedToppings.length > 0">✓</span>
+            </div>
+            
+            <div class="progress-item" :class="{ 'done': selectedIce }">
+              <span class="progress-icon">🧊</span>
+              <span class="progress-label pixel-text">冰度</span>
+              <span class="progress-dot" :class="{ 'filled': selectedIce }"></span>
+              <span class="progress-text pixel-text">
+                {{ selectedIce?.name || '未选择' }}
+              </span>
+              <span class="progress-check" v-if="selectedIce">✓</span>
+            </div>
+            
+            <div class="progress-item" :class="{ 'done': selectedSugar }">
+              <span class="progress-icon">🍬</span>
+              <span class="progress-label pixel-text">糖度</span>
+              <span class="progress-dot" :class="{ 'filled': selectedSugar }"></span>
+              <span class="progress-text pixel-text">
+                {{ selectedSugar?.name || '未选择' }}
+              </span>
+              <span class="progress-check" v-if="selectedSugar">✓</span>
+            </div>
           </div>
         </div>
       </div>
@@ -811,10 +834,6 @@ const getItemEmoji = (item) => {
   z-index: 10;
 }
 
-.ingredient-item.has-expired {
-  box-shadow: 0 0 8px rgba(244, 67, 54, 0.5);
-}
-
 .tea-color-indicator {
   width: 32px;
   height: 32px;
@@ -857,38 +876,36 @@ const getItemEmoji = (item) => {
   font-size: 24px;
 }
 
-.stock-badge {
+.stock-corner {
   position: absolute;
-  top: 4px;
-  right: 4px;
-  font-size: 11px;
+  bottom: 2px;
+  right: 2px;
+  font-size: 9px;
   font-weight: bold;
-  padding: 2px 6px;
-  border-radius: 3px;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background-color: rgba(0, 0, 0, 0.6);
+  color: #fff;
   z-index: 5;
 }
 
-.stock-badge.normal {
-  background-color: #4caf50;
+.stock-corner.normal {
+  background-color: rgba(76, 175, 80, 0.7);
   color: #fff;
 }
 
-.stock-badge.low {
-  background-color: #ff9800;
+.stock-corner.low {
+  background-color: rgba(255, 152, 0, 0.7);
   color: #fff;
 }
 
-.stock-badge.empty {
-  background-color: #f44336;
-  color: #fff;
-}
-
-.expired-badge {
+.expired-corner {
   position: absolute;
-  top: 4px;
-  left: 4px;
-  font-size: 14px;
+  top: 2px;
+  left: 2px;
+  font-size: 11px;
   z-index: 5;
+  filter: drop-shadow(0 0 2px rgba(255, 0, 0, 0.5));
 }
 
 .topping-item.pearl {
@@ -1008,66 +1025,149 @@ const getItemEmoji = (item) => {
 
 .topping-item.taro .topping-label {
   color: #4a148c;
-  text-shadow: 1px 1px 0 rgba(255,255,255,0.8);
+  text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.8);
 }
 
-.order-preview {
-  width: 220px;
+.right-panel {
+  width: 230px;
   display: flex;
   flex-direction: column;
   gap: 15px;
 }
 
-.order-card {
-  background-color: #fff8e7;
-  padding: 15px;
+.customer-demand {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.order-item {
+.demand-title {
+  color: #c62828;
+}
+
+.demand-card {
+  background-color: #ffebee;
+  padding: 12px;
+  border-color: #ef5350;
+}
+
+.demand-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 10px;
-  padding: 5px;
+  margin-bottom: 8px;
+  padding: 4px 6px;
   background-color: #fff;
-  border: 1px solid #d4a574;
+  border: 1px solid #ef9a9a;
+  border-radius: 3px;
 }
 
-.order-label {
-  font-size: 14px;
+.demand-label {
+  font-size: 12px;
   font-weight: bold;
-  color: #8b4513;
+  color: #c62828;
+  min-width: 35px;
+}
+
+.demand-value {
+  flex: 1;
+  font-size: 12px;
+  color: #5d4037;
+}
+
+.demand-reward {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 8px;
+  background-color: #ffecb3;
+  border: 1px solid #ffc107;
+  border-radius: 3px;
+}
+
+.making-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.progress-title {
+  color: #2e7d32;
+}
+
+.progress-card {
+  background-color: #e8f5e9;
+  padding: 12px;
+  border-color: #66bb6a;
+}
+
+.progress-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  background-color: #f5f5f5;
+  border: 1px solid #e0e0e0;
+  border-radius: 4px;
+  opacity: 0.7;
+  transition: all 0.2s ease;
+}
+
+.progress-item.done {
+  background-color: #c8e6c9;
+  border-color: #81c784;
+  opacity: 1;
+}
+
+.progress-icon {
+  font-size: 14px;
+}
+
+.progress-label {
+  font-size: 12px;
+  font-weight: bold;
+  color: #616161;
   min-width: 40px;
 }
 
-.order-value {
+.progress-item.done .progress-label {
+  color: #2e7d32;
+}
+
+.progress-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #bdbdbd;
+  border: 1px solid #9e9e9e;
+}
+
+.progress-dot.filled {
+  background-color: #4caf50;
+  border-color: #388e3c;
+}
+
+.progress-text {
   flex: 1;
+  font-size: 11px;
+  color: #9e9e9e;
+}
+
+.progress-item.done .progress-text {
+  color: #388e3c;
+}
+
+.progress-check {
   font-size: 14px;
-}
-
-.check-icon {
-  font-size: 16px;
-  color: #999;
-}
-
-.check-icon.correct {
   color: #4caf50;
   font-weight: bold;
 }
 
-.order-reward-info {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 15px;
-  padding: 10px;
-  background-color: #fff3cd;
-  border: 2px solid #ffc107;
-}
-
 .reward-text {
-  font-size: 14px;
+  font-size: 12px;
   font-weight: bold;
   color: #856404;
 }
