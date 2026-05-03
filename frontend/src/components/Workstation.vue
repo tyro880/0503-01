@@ -19,6 +19,7 @@
                   :key="index"
                   class="liquid-layer"
                   :class="layer.type"
+                  :id="layer.id"
                   :style="{ bottom: index * 20 + 'px' }"
                 >
                   <span class="layer-icon">{{ layer.icon }}</span>
@@ -33,7 +34,7 @@
         
         <div class="cup-contents-list" v-if="cupContents.length > 0">
           <div class="contents-item" v-for="(item, index) in cupContents" :key="index">
-            <span class="item-icon">{{ getIngredientIcon(item.type) }}</span>
+            <span class="item-icon">{{ getContentIcon(item) }}</span>
             <span class="item-name pixel-text">{{ item.name }}</span>
             <button 
               class="remove-btn pixel-btn"
@@ -96,7 +97,7 @@
               @dragstart="onDragStart(ing, $event)"
               @dragend="onDragEnd"
             >
-              <span class="ingredient-icon">{{ getIngredientIcon(ing.type) }}</span>
+              <span class="ingredient-icon">{{ getToppingIcon(ing.id) }}</span>
               <span class="ingredient-name pixel-text">{{ ing.name }}</span>
             </div>
           </div>
@@ -189,7 +190,7 @@
           </div>
           
           <div class="order-reward-info">
-            <span class="coin-icon">🪙</span>
+            <span class="coin-icon">💰</span>
             <span class="reward-text pixel-text">完成奖励: +{{ currentOrder.reward }}</span>
           </div>
         </div>
@@ -249,12 +250,12 @@ const cupLayers = computed(() => {
   const layers = []
   const tea = props.cupContents.find(item => item.type === 'tea')
   if (tea) {
-    layers.push({ type: 'tea', icon: '🍵' })
+    layers.push({ type: 'tea', icon: '🍵', id: tea.id })
   }
   
   const toppings = props.cupContents.filter(item => item.type === 'topping')
   toppings.forEach((t, i) => {
-    layers.push({ type: 'topping', icon: getIngredientIcon('topping') })
+    layers.push({ type: 'topping', icon: getToppingIcon(t.id), id: t.id })
   })
   
   return layers
@@ -302,6 +303,22 @@ const getIngredientIcon = (type) => {
     sugar: '🍬',
   }
   return icons[type] || '🥤'
+}
+
+const getToppingIcon = (id) => {
+  const toppingIcons = {
+    'pearl': '⚫',
+    'coconut': '🟡',
+    'grass-jelly': '🟤',
+  }
+  return toppingIcons[id] || '🧋'
+}
+
+const getContentIcon = (item) => {
+  if (item.type === 'topping') {
+    return getToppingIcon(item.id)
+  }
+  return getIngredientIcon(item.type)
 }
 
 const onDragStart = (ingredient, event) => {
@@ -431,10 +448,53 @@ const removeItem = (index) => {
 
 .liquid-layer.tea {
   background-color: #d4a574;
+  background-image: 
+    linear-gradient(45deg, rgba(139, 69, 19, 0.1) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(139, 69, 19, 0.1) 25%, transparent 25%);
+  background-size: 10px 10px;
 }
 
 .liquid-layer.topping {
   background-color: #8b4513;
+}
+
+.liquid-layer[id="black-tea"] {
+  background-color: #8b4513;
+  background-image: 
+    radial-gradient(circle, rgba(139, 69, 19, 0.8) 20%, rgba(60, 30, 10, 0.9) 100%);
+}
+
+.liquid-layer[id="green-tea"] {
+  background-color: #4caf50;
+  background-image: 
+    radial-gradient(circle, rgba(76, 175, 80, 0.8) 20%, rgba(27, 94, 32, 0.9) 100%);
+}
+
+.liquid-layer[id="milk-tea"] {
+  background-color: #d7ccc8;
+  background-image: 
+    radial-gradient(circle, rgba(215, 204, 200, 0.9) 20%, rgba(121, 85, 72, 0.8) 100%);
+}
+
+.liquid-layer[id="pearl"] {
+  background-color: #212121;
+  background-image: 
+    radial-gradient(circle at 30% 30%, #424242 0%, #212121 50%, #000 100%);
+  box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.5);
+}
+
+.liquid-layer[id="coconut"] {
+  background-color: #fff9c4;
+  background-image: 
+    radial-gradient(circle at 30% 30%, #fffde7 0%, #fff9c4 50%, #fdd835 100%);
+  box-shadow: inset 0 0 8px rgba(255, 235, 59, 0.5);
+}
+
+.liquid-layer[id="grass-jelly"] {
+  background-color: #3e2723;
+  background-image: 
+    radial-gradient(circle at 30% 30%, #5d4037 0%, #3e2723 50%, #1b0000 100%);
+  box-shadow: inset 0 0 8px rgba(62, 39, 35, 0.8);
 }
 
 .layer-icon {
@@ -547,30 +607,66 @@ const removeItem = (index) => {
   padding: 10px;
   background-color: #fff;
   cursor: grab;
-  transition: all 0.2s;
+  transition: all 0.2s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.ingredient-item::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-image: 
+    linear-gradient(45deg, rgba(255,255,255,0.1) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255,255,255,0.1) 25%, transparent 25%);
+  background-size: 8px 8px;
+  pointer-events: none;
 }
 
 .ingredient-item:hover {
   background-color: #fff3cd;
-  transform: translateY(-2px);
+  transform: translateY(-4px) scale(1.02);
+  box-shadow: 
+    0 8px 0 rgba(139, 69, 19, 0.3),
+    0 12px 20px rgba(139, 69, 19, 0.2);
 }
 
 .ingredient-item:active {
   cursor: grabbing;
+  transform: translateY(-2px) scale(0.98);
 }
 
 .ingredient-item.dragging {
-  opacity: 0.5;
+  opacity: 0.6;
+  transform: scale(1.1) rotate(5deg);
+  z-index: 100;
+}
+
+.ingredient-item[draggable="true"]:hover .ingredient-icon {
+  animation: wiggle 0.5s ease infinite;
+}
+
+@keyframes wiggle {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(5deg); }
 }
 
 .ingredient-icon {
-  font-size: 24px;
+  font-size: 28px;
+  filter: drop-shadow(2px 2px 0 rgba(0,0,0,0.2));
+  transition: all 0.2s ease;
 }
 
 .ingredient-name {
   font-size: 12px;
   font-weight: bold;
   text-align: center;
+  text-shadow: 1px 1px 0 rgba(255,255,255,0.8);
+  position: relative;
+  z-index: 1;
 }
 
 .order-preview {

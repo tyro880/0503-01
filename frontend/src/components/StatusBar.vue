@@ -7,7 +7,7 @@
     </div>
     
     <div class="status-item coins-info">
-      <div class="coin-icon">🪙</div>
+      <div class="coin-icon">💰</div>
       <span class="coins-amount pixel-text">{{ coins }}</span>
     </div>
     
