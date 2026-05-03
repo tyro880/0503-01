@@ -92,3 +92,9 @@ body {
   background-color: rgba(255, 204, 128, 0.5);
   border-color: #ff6b6b;
 }
+
+.coin-icon {
+  color: #ffd700;
+  font-weight: bold;
+  text-shadow: 1px 1px 0 #b8860b;
+}

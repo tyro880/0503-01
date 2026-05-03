@@ -7,7 +7,7 @@
     </div>
     
     <div class="status-item coins-info">
-      <div class="coin-icon">💰</div>
+      <div class="coin-icon">¥</div>
       <span class="coins-amount pixel-text">{{ coins }}</span>
     </div>
     
@@ -92,6 +92,9 @@ const timerColor = computed(() => {
 
 .coin-icon {
   font-size: 28px;
+  color: #ffd700;
+  font-weight: bold;
+  text-shadow: 1px 1px 0 #b8860b;
 }
 
 .coins-amount {

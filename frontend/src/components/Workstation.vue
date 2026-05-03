@@ -21,9 +21,7 @@
                   :class="layer.type"
                   :id="layer.id"
                   :style="{ bottom: index * 20 + 'px' }"
-                >
-                  <span class="layer-icon">{{ layer.icon }}</span>
-                </div>
+                ></div>
               </div>
               <div v-else class="cup-empty">
                 <span class="empty-text pixel-text">空杯</span>
@@ -34,7 +32,6 @@
         
         <div class="cup-contents-list" v-if="cupContents.length > 0">
           <div class="contents-item" v-for="(item, index) in cupContents" :key="index">
-            <span class="item-icon">{{ getContentIcon(item) }}</span>
             <span class="item-name pixel-text">{{ item.name }}</span>
             <button 
               class="remove-btn pixel-btn"
@@ -91,14 +88,13 @@
             <div 
               v-for="ing in toppingIngredients" 
               :key="ing.id"
-              class="ingredient-item pixel-border"
+              class="ingredient-item pixel-border topping-item"
+              :class="[ing.id, { 'dragging': draggedIngredient?.id === ing.id }]"
               draggable="true"
-              :class="{ 'dragging': draggedIngredient?.id === ing.id }"
               @dragstart="onDragStart(ing, $event)"
               @dragend="onDragEnd"
             >
-              <span class="ingredient-icon">{{ getToppingIcon(ing.id) }}</span>
-              <span class="ingredient-name pixel-text">{{ ing.name }}</span>
+              <span class="ingredient-name pixel-text topping-label">{{ ing.name }}</span>
             </div>
           </div>
         </div>
@@ -190,7 +186,7 @@
           </div>
           
           <div class="order-reward-info">
-            <span class="coin-icon">💰</span>
+            <span class="coin-icon">¥</span>
             <span class="reward-text pixel-text">完成奖励: +{{ currentOrder.reward }}</span>
           </div>
         </div>
@@ -250,12 +246,12 @@ const cupLayers = computed(() => {
   const layers = []
   const tea = props.cupContents.find(item => item.type === 'tea')
   if (tea) {
-    layers.push({ type: 'tea', icon: '🍵', id: tea.id })
+    layers.push({ type: 'tea', id: tea.id })
   }
   
   const toppings = props.cupContents.filter(item => item.type === 'topping')
   toppings.forEach((t, i) => {
-    layers.push({ type: 'topping', icon: getToppingIcon(t.id), id: t.id })
+    layers.push({ type: 'topping', id: t.id })
   })
   
   return layers
@@ -667,6 +663,67 @@ const removeItem = (index) => {
   text-shadow: 1px 1px 0 rgba(255,255,255,0.8);
   position: relative;
   z-index: 1;
+}
+
+.topping-label {
+  font-size: 14px;
+}
+
+.topping-item.pearl {
+  background-color: #424242;
+  border-color: #212121;
+}
+
+.topping-item.pearl::before {
+  background-image: 
+    radial-gradient(circle at 30% 30%, #616161 20%, #424242 60%);
+}
+
+.topping-item.pearl:hover {
+  background-color: #616161;
+}
+
+.topping-item.pearl .topping-label {
+  color: #fff;
+  text-shadow: 1px 1px 0 rgba(0,0,0,0.5);
+}
+
+.topping-item.coconut {
+  background-color: #fff9c4;
+  border-color: #fdd835;
+}
+
+.topping-item.coconut::before {
+  background-image: 
+    radial-gradient(circle at 30% 30%, #fffde7 20%, #fff9c4 60%);
+}
+
+.topping-item.coconut:hover {
+  background-color: #fff59d;
+}
+
+.topping-item.coconut .topping-label {
+  color: #f57f17;
+  text-shadow: 1px 1px 0 rgba(255,255,255,0.8);
+}
+
+.topping-item.grass-jelly {
+  background-color: #5d4037;
+  border-color: #3e2723;
+}
+
+.topping-item.grass-jelly::before {
+  background-image: 
+    radial-gradient(circle at 30% 30%, #795548 20%, #5d4037 60%);
+}
+
+.topping-item.grass-jelly:hover {
+  background-color: #795548;
+}
+
+.topping-item.grass-jelly .topping-label {
+  color: #fff;
+  text-shadow: 1px 1px 0 rgba(0,0,0,0.5);
 }
 
 .order-preview {
