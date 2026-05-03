@@ -19,7 +19,7 @@
           <div class="bubble-content">
             <p class="order-text pixel-text">{{ formatOrder(customer.order) }}</p>
             <div class="order-reward">
-              <span class="coin-icon">¥</span>
+              <span class="coin-icon">💰</span>
               <span class="reward-amount pixel-text">+{{ customer.order.reward }}</span>
             </div>
           </div>

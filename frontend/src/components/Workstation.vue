@@ -186,7 +186,7 @@
           </div>
           
           <div class="order-reward-info">
-            <span class="coin-icon">¥</span>
+            <span class="coin-icon">💰</span>
             <span class="reward-text pixel-text">完成奖励: +{{ currentOrder.reward }}</span>
           </div>
         </div>
@@ -306,6 +306,8 @@ const getToppingIcon = (id) => {
     'pearl': '⚫',
     'coconut': '🟡',
     'grass-jelly': '🟤',
+    'pudding': '🟠',
+    'taro': '🟣',
   }
   return toppingIcons[id] || '🧋'
 }
@@ -491,6 +493,20 @@ const removeItem = (index) => {
   background-image: 
     radial-gradient(circle at 30% 30%, #5d4037 0%, #3e2723 50%, #1b0000 100%);
   box-shadow: inset 0 0 8px rgba(62, 39, 35, 0.8);
+}
+
+.liquid-layer[id="pudding"] {
+  background-color: #ffcc80;
+  background-image: 
+    radial-gradient(circle at 30% 30%, #ffdb9b 0%, #ffcc80 50%, #ffb74d 100%);
+  box-shadow: inset 0 0 8px rgba(255, 183, 77, 0.6);
+}
+
+.liquid-layer[id="taro"] {
+  background-color: #ce93d8;
+  background-image: 
+    radial-gradient(circle at 30% 30%, #e1bee7 0%, #ce93d8 50%, #ba68c8 100%);
+  box-shadow: inset 0 0 8px rgba(186, 104, 200, 0.6);
 }
 
 .layer-icon {
@@ -724,6 +740,44 @@ const removeItem = (index) => {
 .topping-item.grass-jelly .topping-label {
   color: #fff;
   text-shadow: 1px 1px 0 rgba(0,0,0,0.5);
+}
+
+.topping-item.pudding {
+  background-color: #ffcc80;
+  border-color: #ffb74d;
+}
+
+.topping-item.pudding::before {
+  background-image: 
+    radial-gradient(circle at 30% 30%, #ffdb9b 20%, #ffcc80 60%);
+}
+
+.topping-item.pudding:hover {
+  background-color: #ffd59a;
+}
+
+.topping-item.pudding .topping-label {
+  color: #e65100;
+  text-shadow: 1px 1px 0 rgba(255,255,255,0.8);
+}
+
+.topping-item.taro {
+  background-color: #ce93d8;
+  border-color: #ba68c8;
+}
+
+.topping-item.taro::before {
+  background-image: 
+    radial-gradient(circle at 30% 30%, #e1bee7 20%, #ce93d8 60%);
+}
+
+.topping-item.taro:hover {
+  background-color: #d6a7de;
+}
+
+.topping-item.taro .topping-label {
+  color: #4a148c;
+  text-shadow: 1px 1px 0 rgba(255,255,255,0.8);
 }
 
 .order-preview {

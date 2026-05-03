@@ -4,7 +4,10 @@
       :day-number="dayNumber" 
       :coins="coins"
       :current-time="currentCustomer?.timeLeft"
-      :max-time="30"
+      :max-time="currentCustomer?.maxTime || 30"
+      :current-event="currentEvent"
+      :orders-completed="dailyOrdersCompleted"
+      :orders-target="dailyOrdersTarget"
     />
     
     <div class="game-content">
@@ -14,7 +17,7 @@
       />
       
       <Workstation 
-        :ingredients="unlockedIngredients"
+        :ingredients="availableIngredients"
         :current-order="currentCustomer?.order"
         :cup-contents="cupContents"
         @add-ingredient="addIngredient"
@@ -31,15 +34,25 @@
       :message="modalMessage"
       @close="closeModal"
     />
+    
+    <ShopModal
+      v-if="showShop"
+      :day-number="dayNumber"
+      :coins="coins"
+      :shop-items="shopItems"
+      @buy-item="buyShopItem"
+      @start-next-day="startNextDay"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { onMounted } from 'vue'
 import StatusBar from '../components/StatusBar.vue'
 import CustomerQueue from '../components/CustomerQueue.vue'
 import Workstation from '../components/Workstation.vue'
 import GameModal from '../components/GameModal.vue'
+import ShopModal from '../components/ShopModal.vue'
 import { useGameLogic } from '../composables/useGameLogic'
 
 const { 
@@ -48,17 +61,25 @@ const {
   customers, 
   currentCustomer,
   unlockedIngredients,
+  availableIngredients,
   cupContents,
   canServe,
   showModal,
   modalType,
   modalMessage,
+  showShop,
+  shopItems,
+  currentEvent,
+  dailyOrdersCompleted,
+  dailyOrdersTarget,
   initGame,
   addIngredient,
   removeIngredient,
   clearCup,
   serveDrink,
   closeModal,
+  buyShopItem,
+  startNextDay,
 } = useGameLogic()
 
 onMounted(() => {

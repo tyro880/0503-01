@@ -1,25 +1,38 @@
 <template>
-  <div class="status-bar pixel-border">
-    <div class="status-item day-info">
-      <span class="pixel-text">第</span>
-      <span class="day-number pixel-text">{{ dayNumber }}</span>
-      <span class="pixel-text">天</span>
+  <div class="status-bar-wrapper">
+    <div class="event-banner" v-if="currentEvent">
+      <span class="event-emoji">{{ currentEvent.emoji }}</span>
+      <span class="event-name pixel-text">{{ currentEvent.name }}</span>
+      <span class="event-desc pixel-text">{{ currentEvent.description }}</span>
     </div>
     
-    <div class="status-item coins-info">
-      <div class="coin-icon">¥</div>
-      <span class="coins-amount pixel-text">{{ coins }}</span>
-    </div>
-    
-    <div class="status-item timer-info" v-if="currentTime !== null">
-      <div class="timer-icon">⏱️</div>
-      <div class="timer-bar">
-        <div 
-          class="timer-fill" 
-          :style="{ width: timerPercent + '%', backgroundColor: timerColor }"
-        ></div>
+    <div class="status-bar pixel-border">
+      <div class="status-item day-info">
+        <span class="pixel-text">第</span>
+        <span class="day-number pixel-text">{{ dayNumber }}</span>
+        <span class="pixel-text">天</span>
       </div>
-      <span class="timer-text pixel-text">{{ currentTime }}s</span>
+      
+      <div class="status-item orders-info" v-if="ordersCompleted !== null">
+        <span class="orders-label pixel-text">订单:</span>
+        <span class="orders-amount pixel-text">{{ ordersCompleted }}/{{ ordersTarget }}</span>
+      </div>
+      
+      <div class="status-item coins-info">
+        <span class="coin-icon">💰</span>
+        <span class="coins-amount pixel-text">{{ coins }}</span>
+      </div>
+      
+      <div class="status-item timer-info" v-if="currentTime !== null">
+        <span class="timer-icon">⏱️</span>
+        <div class="timer-bar">
+          <div 
+            class="timer-fill" 
+            :style="{ width: timerPercent + '%', backgroundColor: timerColor }"
+          ></div>
+        </div>
+        <span class="timer-text pixel-text">{{ currentTime }}s</span>
+      </div>
     </div>
   </div>
 </template>
@@ -44,6 +57,18 @@ const props = defineProps({
     type: Number,
     default: 30,
   },
+  currentEvent: {
+    type: Object,
+    default: null,
+  },
+  ordersCompleted: {
+    type: Number,
+    default: null,
+  },
+  ordersTarget: {
+    type: Number,
+    default: 5,
+  },
 })
 
 const timerPercent = computed(() => {
@@ -60,13 +85,47 @@ const timerColor = computed(() => {
 </script>
 
 <style scoped>
+.status-bar-wrapper {
+  display: flex;
+  flex-direction: column;
+  margin: 10px;
+}
+
+.event-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px 20px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  border-radius: 4px 4px 0 0;
+  animation: pulse 2s infinite;
+}
+
+.event-emoji {
+  font-size: 24px;
+}
+
+.event-name {
+  font-size: 18px;
+  font-weight: bold;
+  color: white;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.event-desc {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.9);
+}
+
 .status-bar {
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding: 15px 30px;
   background-color: #ffe4c4;
-  margin: 10px;
+  border-radius: 0 0 4px 4px;
   height: 60px;
 }
 
@@ -83,6 +142,22 @@ const timerColor = computed(() => {
 
 .day-number {
   font-size: 28px;
+  color: #d2691e;
+}
+
+.orders-info {
+  gap: 5px;
+}
+
+.orders-label {
+  font-size: 16px;
+  font-weight: bold;
+  color: #8b4513;
+}
+
+.orders-amount {
+  font-size: 20px;
+  font-weight: bold;
   color: #d2691e;
 }
 
@@ -128,5 +203,10 @@ const timerColor = computed(() => {
   font-size: 18px;
   font-weight: bold;
   min-width: 40px;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.9; }
 }
 </style>
