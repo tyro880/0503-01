@@ -3,25 +3,23 @@
     <div class="workstation-layout">
       <div class="cup-area">
         <h4 class="area-title pixel-text">杯子</h4>
-        <div 
-          class="cup-container drop-zone"
-          :class="{ 'drag-over': isDragOver }"
-          @dragover.prevent="onDragOver"
-          @dragleave="onDragLeave"
-          @drop="onDrop"
-        >
+        <div class="cup-container">
           <div class="cup">
             <div class="cup-top"></div>
             <div class="cup-body">
-              <div class="cup-liquid" v-if="hasTea">
+              <div class="cup-liquid" v-if="cupLayers.length > 0" :class="{ 'has-tea': selectedTea }">
                 <div 
                   v-for="(layer, index) in cupLayers" 
-                  :key="index"
+                  :key="layer.id + '-' + index"
                   class="liquid-layer"
                   :class="layer.type"
                   :id="layer.id"
-                  :style="{ bottom: index * 20 + 'px' }"
-                ></div>
+                  :style="{ bottom: layer.bottom + 'px' }"
+                >
+                  <span class="topping-emoji" v-if="layer.type === 'topping'">
+                    {{ getToppingEmoji(layer.id) }}
+                  </span>
+                </div>
               </div>
               <div v-else class="cup-empty">
                 <span class="empty-text pixel-text">空杯</span>
@@ -31,11 +29,12 @@
         </div>
         
         <div class="cup-contents-list" v-if="cupContents.length > 0">
-          <div class="contents-item" v-for="(item, index) in cupContents" :key="index">
+          <div class="contents-item" v-for="(item, index) in cupContents" :key="item.id + '-' + index">
+            <span class="item-emoji">{{ getItemEmoji(item) }}</span>
             <span class="item-name pixel-text">{{ item.name }}</span>
             <button 
               class="remove-btn pixel-btn"
-              @click="removeItem(index)"
+              @click="removeItem(item, index)"
             >
               ✕
             </button>
@@ -45,7 +44,7 @@
         <div class="action-buttons">
           <button 
             class="action-btn pixel-btn"
-            @click="$emit('clear-cup')"
+            @click="handleClearCup"
             :disabled="cupContents.length === 0"
           >
             清空杯子
@@ -70,13 +69,14 @@
             <div 
               v-for="ing in teaIngredients" 
               :key="ing.id"
-              class="ingredient-item pixel-border"
-              draggable="true"
-              :class="{ 'dragging': draggedIngredient?.id === ing.id }"
-              @dragstart="onDragStart(ing, $event)"
-              @dragend="onDragEnd"
+              class="ingredient-item pixel-border tea-item"
+              :class="{ 
+                'selected': selectedTea?.id === ing.id,
+                [ing.id]: true
+              }"
+              @click="selectTea(ing)"
             >
-              <span class="ingredient-icon">🍵</span>
+              <span class="tea-color-indicator" :class="ing.id"></span>
               <span class="ingredient-name pixel-text">{{ ing.name }}</span>
             </div>
           </div>
@@ -89,11 +89,10 @@
               v-for="ing in toppingIngredients" 
               :key="ing.id"
               class="ingredient-item pixel-border topping-item"
-              :class="[ing.id, { 'dragging': draggedIngredient?.id === ing.id }]"
-              draggable="true"
-              @dragstart="onDragStart(ing, $event)"
-              @dragend="onDragEnd"
+              :class="[ing.id, { 'selected': isToppingSelected(ing.id) }]"
+              @click="toggleTopping(ing)"
             >
+              <span class="topping-emoji">{{ getToppingEmoji(ing.id) }}</span>
               <span class="ingredient-name pixel-text topping-label">{{ ing.name }}</span>
             </div>
           </div>
@@ -105,11 +104,9 @@
             <div 
               v-for="ing in iceIngredients" 
               :key="ing.id"
-              class="ingredient-item pixel-border"
-              draggable="true"
-              :class="{ 'dragging': draggedIngredient?.id === ing.id }"
-              @dragstart="onDragStart(ing, $event)"
-              @dragend="onDragEnd"
+              class="ingredient-item pixel-border ice-item"
+              :class="{ 'selected': selectedIce?.id === ing.id }"
+              @click="selectIce(ing)"
             >
               <span class="ingredient-icon">🧊</span>
               <span class="ingredient-name pixel-text">{{ ing.name }}</span>
@@ -123,11 +120,9 @@
             <div 
               v-for="ing in sugarIngredients" 
               :key="ing.id"
-              class="ingredient-item pixel-border"
-              draggable="true"
-              :class="{ 'dragging': draggedIngredient?.id === ing.id }"
-              @dragstart="onDragStart(ing, $event)"
-              @dragend="onDragEnd"
+              class="ingredient-item pixel-border sugar-item"
+              :class="{ 'selected': selectedSugar?.id === ing.id }"
+              @click="selectSugar(ing)"
             >
               <span class="ingredient-icon">🍬</span>
               <span class="ingredient-name pixel-text">{{ ing.name }}</span>
@@ -196,7 +191,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 
 const props = defineProps({
   ingredients: {
@@ -219,8 +214,21 @@ const props = defineProps({
 
 const emit = defineEmits(['add-ingredient', 'remove-ingredient', 'serve-drink', 'clear-cup'])
 
-const draggedIngredient = ref(null)
-const isDragOver = ref(false)
+const selectedTea = ref(null)
+const selectedToppings = ref([])
+const selectedIce = ref(null)
+const selectedSugar = ref(null)
+
+watch(
+  () => props.cupContents,
+  (newVal) => {
+    selectedTea.value = newVal.find(item => item.type === 'tea') || null
+    selectedToppings.value = newVal.filter(item => item.type === 'topping')
+    selectedIce.value = newVal.find(item => item.type === 'ice') || null
+    selectedSugar.value = newVal.find(item => item.type === 'sugar') || null
+  },
+  { immediate: true, deep: true }
+)
 
 const teaIngredients = computed(() => 
   props.ingredients.filter(ing => ing.type === 'tea')
@@ -238,20 +246,26 @@ const sugarIngredients = computed(() =>
   props.ingredients.filter(ing => ing.type === 'sugar')
 )
 
-const hasTea = computed(() => 
-  props.cupContents.some(item => item.type === 'tea')
-)
-
 const cupLayers = computed(() => {
   const layers = []
-  const tea = props.cupContents.find(item => item.type === 'tea')
-  if (tea) {
-    layers.push({ type: 'tea', id: tea.id })
+  let bottomPosition = 5
+  
+  if (selectedTea.value) {
+    layers.push({ 
+      type: 'tea', 
+      id: selectedTea.value.id,
+      bottom: bottomPosition
+    })
+    bottomPosition += 25
   }
   
-  const toppings = props.cupContents.filter(item => item.type === 'topping')
-  toppings.forEach((t, i) => {
-    layers.push({ type: 'topping', id: t.id })
+  selectedToppings.value.forEach((t) => {
+    layers.push({ 
+      type: 'topping', 
+      id: t.id,
+      bottom: bottomPosition
+    })
+    bottomPosition += 18
   })
   
   return layers
@@ -259,99 +273,166 @@ const cupLayers = computed(() => {
 
 const hasCorrectTea = computed(() => {
   if (!props.currentOrder?.tea) return false
-  return props.cupContents.some(
-    item => item.type === 'tea' && item.id === props.currentOrder.tea.id
-  )
+  return selectedTea.value?.id === props.currentOrder.tea.id
 })
 
 const hasCorrectToppings = computed(() => {
-  if (!props.currentOrder?.toppings || props.currentOrder.toppings.length === 0) return true
+  if (!props.currentOrder?.toppings || props.currentOrder.toppings.length === 0) {
+    return selectedToppings.value.length === 0
+  }
   
-  const orderToppingIds = props.currentOrder.toppings.map(t => t.id)
-  const cupToppingIds = props.cupContents
-    .filter(item => item.type === 'topping')
-    .map(item => item.id)
+  const orderToppingIds = props.currentOrder.toppings.map(t => t.id).sort()
+  const selectedToppingIds = selectedToppings.value.map(t => t.id).sort()
   
-  if (orderToppingIds.length !== cupToppingIds.length) return false
+  if (orderToppingIds.length !== selectedToppingIds.length) return false
   
-  return orderToppingIds.every(id => cupToppingIds.includes(id))
+  return orderToppingIds.every((id, index) => id === selectedToppingIds[index])
 })
 
 const hasCorrectIce = computed(() => {
-  if (!props.currentOrder?.ice) return true
-  return props.cupContents.some(
-    item => item.type === 'ice' && item.id === props.currentOrder.ice.id
-  )
+  if (!props.currentOrder?.ice) return !selectedIce.value
+  return selectedIce.value?.id === props.currentOrder.ice.id
 })
 
 const hasCorrectSugar = computed(() => {
-  if (!props.currentOrder?.sugar) return true
-  return props.cupContents.some(
-    item => item.type === 'sugar' && item.id === props.currentOrder.sugar.id
-  )
+  if (!props.currentOrder?.sugar) return !selectedSugar.value
+  return selectedSugar.value?.id === props.currentOrder.sugar.id
 })
 
-const getIngredientIcon = (type) => {
-  const icons = {
-    tea: '🍵',
-    topping: '🧋',
-    ice: '🧊',
-    sugar: '🍬',
+const selectTea = (tea) => {
+  if (selectedTea.value?.id === tea.id) {
+    removeTea()
+    return
   }
-  return icons[type] || '🥤'
+  
+  if (selectedTea.value) {
+    removeTea()
+  }
+  
+  selectedTea.value = { ...tea }
+  emit('add-ingredient', { ...tea })
 }
 
-const getToppingIcon = (id) => {
-  const toppingIcons = {
+const removeTea = () => {
+  if (!selectedTea.value) return
+  
+  const teaIndex = props.cupContents.findIndex(item => 
+    item.type === 'tea' && item.id === selectedTea.value.id
+  )
+  
+  if (teaIndex !== -1) {
+    emit('remove-ingredient', teaIndex)
+  }
+  selectedTea.value = null
+}
+
+const toggleTopping = (topping) => {
+  const existingIndex = selectedToppings.value.findIndex(t => t.id === topping.id)
+  
+  if (existingIndex !== -1) {
+    const cupIndex = props.cupContents.findIndex(item => 
+      item.type === 'topping' && item.id === topping.id
+    )
+    if (cupIndex !== -1) {
+      emit('remove-ingredient', cupIndex)
+    }
+  } else {
+    selectedToppings.value.push({ ...topping })
+    emit('add-ingredient', { ...topping })
+  }
+}
+
+const isToppingSelected = (id) => {
+  return selectedToppings.value.some(t => t.id === id)
+}
+
+const selectIce = (ice) => {
+  if (selectedIce.value?.id === ice.id) {
+    removeIce()
+    return
+  }
+  
+  if (selectedIce.value) {
+    removeIce()
+  }
+  
+  selectedIce.value = { ...ice }
+  emit('add-ingredient', { ...ice })
+}
+
+const removeIce = () => {
+  if (!selectedIce.value) return
+  
+  const iceIndex = props.cupContents.findIndex(item => 
+    item.type === 'ice' && item.id === selectedIce.value.id
+  )
+  
+  if (iceIndex !== -1) {
+    emit('remove-ingredient', iceIndex)
+  }
+  selectedIce.value = null
+}
+
+const selectSugar = (sugar) => {
+  if (selectedSugar.value?.id === sugar.id) {
+    removeSugar()
+    return
+  }
+  
+  if (selectedSugar.value) {
+    removeSugar()
+  }
+  
+  selectedSugar.value = { ...sugar }
+  emit('add-ingredient', { ...sugar })
+}
+
+const removeSugar = () => {
+  if (!selectedSugar.value) return
+  
+  const sugarIndex = props.cupContents.findIndex(item => 
+    item.type === 'sugar' && item.id === selectedSugar.value.id
+  )
+  
+  if (sugarIndex !== -1) {
+    emit('remove-ingredient', sugarIndex)
+  }
+  selectedSugar.value = null
+}
+
+const removeItem = (item, index) => {
+  emit('remove-ingredient', index)
+}
+
+const handleClearCup = () => {
+  selectedTea.value = null
+  selectedToppings.value = []
+  selectedIce.value = null
+  selectedSugar.value = null
+  emit('clear-cup')
+}
+
+const getToppingEmoji = (id) => {
+  const emojis = {
     'pearl': '⚫',
     'coconut': '🟡',
     'grass-jelly': '🟤',
     'pudding': '🟠',
     'taro': '🟣',
   }
-  return toppingIcons[id] || '🧋'
+  return emojis[id] || '🧋'
 }
 
-const getContentIcon = (item) => {
+const getItemEmoji = (item) => {
   if (item.type === 'topping') {
-    return getToppingIcon(item.id)
+    return getToppingEmoji(item.id)
   }
-  return getIngredientIcon(item.type)
-}
-
-const onDragStart = (ingredient, event) => {
-  draggedIngredient.value = ingredient
-  event.dataTransfer.effectAllowed = 'move'
-  event.dataTransfer.setData('text/plain', JSON.stringify(ingredient))
-}
-
-const onDragEnd = () => {
-  draggedIngredient.value = null
-  isDragOver.value = false
-}
-
-const onDragOver = (event) => {
-  event.preventDefault()
-  isDragOver.value = true
-}
-
-const onDragLeave = () => {
-  isDragOver.value = false
-}
-
-const onDrop = (event) => {
-  event.preventDefault()
-  isDragOver.value = false
-  
-  if (draggedIngredient.value) {
-    emit('add-ingredient', draggedIngredient.value)
+  const icons = {
+    'tea': '🍵',
+    'ice': '🧊',
+    'sugar': '🍬',
   }
-  
-  draggedIngredient.value = null
-}
-
-const removeItem = (index) => {
-  emit('remove-ingredient', index)
+  return icons[item.type] || '🥤'
 }
 </script>
 
@@ -390,14 +471,8 @@ const removeItem = (index) => {
   align-items: center;
   justify-content: center;
   background-color: #fff8e7;
-  border: 3px dashed #d4a574;
+  border: 3px solid #d4a574;
   transition: all 0.2s;
-}
-
-.cup-container.drag-over {
-  background-color: rgba(255, 204, 128, 0.5);
-  border-color: #ff6b6b;
-  border-style: solid;
 }
 
 .cup {
@@ -430,7 +505,22 @@ const removeItem = (index) => {
   bottom: 0;
   left: 0;
   right: 0;
-  min-height: 20px;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+}
+
+.cup-liquid.has-tea::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 40px;
+  background-size: 10px 10px;
+  z-index: 0;
 }
 
 .liquid-layer {
@@ -442,74 +532,15 @@ const removeItem = (index) => {
   align-items: center;
   justify-content: center;
   border-radius: 2px;
-}
-
-.liquid-layer.tea {
-  background-color: #d4a574;
-  background-image: 
-    linear-gradient(45deg, rgba(139, 69, 19, 0.1) 25%, transparent 25%),
-    linear-gradient(-45deg, rgba(139, 69, 19, 0.1) 25%, transparent 25%);
-  background-size: 10px 10px;
+  transition: all 0.3s ease;
+  z-index: 1;
 }
 
 .liquid-layer.topping {
-  background-color: #8b4513;
+  height: 14px;
 }
 
-.liquid-layer[id="black-tea"] {
-  background-color: #8b4513;
-  background-image: 
-    radial-gradient(circle, rgba(139, 69, 19, 0.8) 20%, rgba(60, 30, 10, 0.9) 100%);
-}
-
-.liquid-layer[id="green-tea"] {
-  background-color: #4caf50;
-  background-image: 
-    radial-gradient(circle, rgba(76, 175, 80, 0.8) 20%, rgba(27, 94, 32, 0.9) 100%);
-}
-
-.liquid-layer[id="milk-tea"] {
-  background-color: #d7ccc8;
-  background-image: 
-    radial-gradient(circle, rgba(215, 204, 200, 0.9) 20%, rgba(121, 85, 72, 0.8) 100%);
-}
-
-.liquid-layer[id="pearl"] {
-  background-color: #212121;
-  background-image: 
-    radial-gradient(circle at 30% 30%, #424242 0%, #212121 50%, #000 100%);
-  box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.5);
-}
-
-.liquid-layer[id="coconut"] {
-  background-color: #fff9c4;
-  background-image: 
-    radial-gradient(circle at 30% 30%, #fffde7 0%, #fff9c4 50%, #fdd835 100%);
-  box-shadow: inset 0 0 8px rgba(255, 235, 59, 0.5);
-}
-
-.liquid-layer[id="grass-jelly"] {
-  background-color: #3e2723;
-  background-image: 
-    radial-gradient(circle at 30% 30%, #5d4037 0%, #3e2723 50%, #1b0000 100%);
-  box-shadow: inset 0 0 8px rgba(62, 39, 35, 0.8);
-}
-
-.liquid-layer[id="pudding"] {
-  background-color: #ffcc80;
-  background-image: 
-    radial-gradient(circle at 30% 30%, #ffdb9b 0%, #ffcc80 50%, #ffb74d 100%);
-  box-shadow: inset 0 0 8px rgba(255, 183, 77, 0.6);
-}
-
-.liquid-layer[id="taro"] {
-  background-color: #ce93d8;
-  background-image: 
-    radial-gradient(circle at 30% 30%, #e1bee7 0%, #ce93d8 50%, #ba68c8 100%);
-  box-shadow: inset 0 0 8px rgba(186, 104, 200, 0.6);
-}
-
-.layer-icon {
+.topping-emoji {
   font-size: 12px;
 }
 
@@ -544,8 +575,8 @@ const removeItem = (index) => {
   border: 1px solid #d4a574;
 }
 
-.item-icon {
-  font-size: 16px;
+.item-emoji {
+  font-size: 18px;
 }
 
 .item-name {
@@ -618,10 +649,11 @@ const removeItem = (index) => {
   gap: 5px;
   padding: 10px;
   background-color: #fff;
-  cursor: grab;
-  transition: all 0.2s ease;
+  cursor: pointer;
+  transition: all 0.15s ease;
   position: relative;
   overflow: hidden;
+  user-select: none;
 }
 
 .ingredient-item::before {
@@ -640,30 +672,45 @@ const removeItem = (index) => {
 
 .ingredient-item:hover {
   background-color: #fff3cd;
-  transform: translateY(-4px) scale(1.02);
+  transform: translateY(-2px);
   box-shadow: 
-    0 8px 0 rgba(139, 69, 19, 0.3),
-    0 12px 20px rgba(139, 69, 19, 0.2);
+    0 4px 0 rgba(139, 69, 19, 0.3),
+    0 6px 12px rgba(139, 69, 19, 0.15);
 }
 
 .ingredient-item:active {
-  cursor: grabbing;
-  transform: translateY(-2px) scale(0.98);
+  transform: translateY(0) scale(0.98);
 }
 
-.ingredient-item.dragging {
-  opacity: 0.6;
-  transform: scale(1.1) rotate(5deg);
-  z-index: 100;
+.ingredient-item.selected {
+  background-color: #c8e6c9;
+  border-color: #4caf50;
+  box-shadow: 
+    0 0 0 3px rgba(76, 175, 80, 0.3),
+    inset 0 0 10px rgba(76, 175, 80, 0.2);
 }
 
-.ingredient-item[draggable="true"]:hover .ingredient-icon {
-  animation: wiggle 0.5s ease infinite;
+.ingredient-item.selected:hover {
+  background-color: #a5d6a7;
 }
 
-@keyframes wiggle {
-  0%, 100% { transform: rotate(-5deg); }
-  50% { transform: rotate(5deg); }
+.tea-color-indicator {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid rgba(0, 0, 0, 0.2);
+}
+
+.tea-color-indicator.black-tea {
+  background: radial-gradient(circle at 30% 30%, #8b4513 0%, #5d4037 50%, #3e2723 100%);
+}
+
+.tea-color-indicator.green-tea {
+  background: radial-gradient(circle at 30% 30%, #81c784 0%, #4caf50 50%, #2e7d32 100%);
+}
+
+.tea-color-indicator.milk-tea {
+  background: radial-gradient(circle at 30% 30%, #d7ccc8 0%, #a1887f 50%, #795548 100%);
 }
 
 .ingredient-icon {
@@ -685,6 +732,10 @@ const removeItem = (index) => {
   font-size: 14px;
 }
 
+.topping-emoji {
+  font-size: 24px;
+}
+
 .topping-item.pearl {
   background-color: #424242;
   border-color: #212121;
@@ -697,6 +748,11 @@ const removeItem = (index) => {
 
 .topping-item.pearl:hover {
   background-color: #616161;
+}
+
+.topping-item.pearl.selected {
+  background-color: #2e7d32;
+  border-color: #1b5e20;
 }
 
 .topping-item.pearl .topping-label {
@@ -718,6 +774,11 @@ const removeItem = (index) => {
   background-color: #fff59d;
 }
 
+.topping-item.coconut.selected {
+  background-color: #c8e6c9;
+  border-color: #4caf50;
+}
+
 .topping-item.coconut .topping-label {
   color: #f57f17;
   text-shadow: 1px 1px 0 rgba(255,255,255,0.8);
@@ -735,6 +796,11 @@ const removeItem = (index) => {
 
 .topping-item.grass-jelly:hover {
   background-color: #795548;
+}
+
+.topping-item.grass-jelly.selected {
+  background-color: #2e7d32;
+  border-color: #1b5e20;
 }
 
 .topping-item.grass-jelly .topping-label {
@@ -756,6 +822,11 @@ const removeItem = (index) => {
   background-color: #ffd59a;
 }
 
+.topping-item.pudding.selected {
+  background-color: #c8e6c9;
+  border-color: #4caf50;
+}
+
 .topping-item.pudding .topping-label {
   color: #e65100;
   text-shadow: 1px 1px 0 rgba(255,255,255,0.8);
@@ -773,6 +844,11 @@ const removeItem = (index) => {
 
 .topping-item.taro:hover {
   background-color: #d6a7de;
+}
+
+.topping-item.taro.selected {
+  background-color: #c8e6c9;
+  border-color: #4caf50;
 }
 
 .topping-item.taro .topping-label {
@@ -857,5 +933,61 @@ const removeItem = (index) => {
 .ingredients-area::-webkit-scrollbar-thumb {
   background: #d4a574;
   border-radius: 4px;
+}
+
+.liquid-layer[id="black-tea"] {
+  background-color: #8b4513;
+  height: 35px;
+  background-image: 
+    radial-gradient(circle, rgba(139, 69, 19, 0.8) 20%, rgba(60, 30, 10, 0.9) 100%);
+}
+
+.liquid-layer[id="green-tea"] {
+  background-color: #4caf50;
+  height: 35px;
+  background-image: 
+    radial-gradient(circle, rgba(76, 175, 80, 0.8) 20%, rgba(27, 94, 32, 0.9) 100%);
+}
+
+.liquid-layer[id="milk-tea"] {
+  background-color: #d7ccc8;
+  height: 35px;
+  background-image: 
+    radial-gradient(circle, rgba(215, 204, 200, 0.9) 20%, rgba(121, 85, 72, 0.8) 100%);
+}
+
+.liquid-layer[id="pearl"] {
+  background-color: #212121;
+  background-image: 
+    radial-gradient(circle at 30% 30%, #424242 0%, #212121 50%, #000 100%);
+  box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.5);
+}
+
+.liquid-layer[id="coconut"] {
+  background-color: #fff9c4;
+  background-image: 
+    radial-gradient(circle at 30% 30%, #fffde7 0%, #fff9c4 50%, #fdd835 100%);
+  box-shadow: inset 0 0 8px rgba(255, 235, 59, 0.5);
+}
+
+.liquid-layer[id="grass-jelly"] {
+  background-color: #3e2723;
+  background-image: 
+    radial-gradient(circle at 30% 30%, #5d4037 0%, #3e2723 50%, #1b0000 100%);
+  box-shadow: inset 0 0 8px rgba(62, 39, 35, 0.8);
+}
+
+.liquid-layer[id="pudding"] {
+  background-color: #ffcc80;
+  background-image: 
+    radial-gradient(circle at 30% 30%, #ffdb9b 0%, #ffcc80 50%, #ffb74d 100%);
+  box-shadow: inset 0 0 8px rgba(255, 183, 77, 0.6);
+}
+
+.liquid-layer[id="taro"] {
+  background-color: #ce93d8;
+  background-image: 
+    radial-gradient(circle at 30% 30%, #e1bee7 0%, #ce93d8 50%, #ba68c8 100%);
+  box-shadow: inset 0 0 8px rgba(186, 104, 200, 0.6);
 }
 </style>
