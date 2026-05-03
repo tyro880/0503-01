@@ -35,6 +35,30 @@ export function useGameLogic() {
   const reputation = ref(100)
   const baseDailyOrders = ref(5)
   
+  // ================== 外卖订单系统 ==================
+  const deliveryOrders = ref([])
+  const currentDeliveryOrder = ref(null)
+  const isDeliveryMode = ref(false)
+  
+  // 外卖高峰
+  const isDeliveryRush = ref(false)
+  const rushStartTime = ref(null)
+  const rushDuration = ref(0)
+  
+  // 外卖统计
+  const dailyDeliveriesCompleted = ref(0)
+  const dailyDeliveriesOnTime = ref(0)
+  const dailyDeliveriesLate = ref(0)
+  
+  // 连续状态追踪
+  const consecutiveOnTimeDays = ref(0)
+  const consecutiveLateDays = ref(0)
+  const isGoldMerchant = ref(false)
+  const isBadReviewWarning = ref(false)
+  
+  // 封口机升级加成
+  const sealerTimeBonus = ref(0)
+  
   const shopItems = ref([
     {
       id: 'sealer',
@@ -129,7 +153,21 @@ export function useGameLogic() {
   })
 
   const canServe = computed(() => {
-    if (!currentCustomer.value || !currentCustomer.value.order) return false
+    if (isForceClosed.value) return false
+    if (cupContents.value.length === 0) return false
+    
+    const hasTea = cupContents.value.some(item => item.type === 'tea')
+    if (!hasTea) return false
+    
+    if (isDeliveryMode.value) {
+      return !!currentDeliveryOrder.value
+    }
+    return !!(currentCustomer.value && currentCustomer.value.order)
+  })
+  
+  // ================== 外卖相关计算属性 ==================
+  const canServeDelivery = computed(() => {
+    if (!currentDeliveryOrder.value) return false
     if (cupContents.value.length === 0) return false
     if (isForceClosed.value) return false
     
@@ -137,6 +175,22 @@ export function useGameLogic() {
     if (!hasTea) return false
     
     return true
+  })
+  
+  const hasActiveDeliveries = computed(() => {
+    return deliveryOrders.value.length > 0 || currentDeliveryOrder.value
+  })
+  
+  const onTimeRate = computed(() => {
+    const total = dailyDeliveriesOnTime.value + dailyDeliveriesLate.value
+    if (total === 0) return 100
+    return Math.round((dailyDeliveriesOnTime.value / total) * 100)
+  })
+  
+  const rushTimeRemaining = computed(() => {
+    if (!isDeliveryRush.value || !rushStartTime.value) return 0
+    const elapsed = Math.floor((Date.now() - rushStartTime.value) / 1000)
+    return Math.max(0, rushDuration.value - elapsed)
   })
 
   const availableIngredients = computed(() => {
@@ -392,6 +446,15 @@ export function useGameLogic() {
     isForceClosed.value = false
     consumptionMultiplier.value = 1
     
+    // 重置外卖相关状态
+    deliveryOrders.value = []
+    currentDeliveryOrder.value = null
+    isDeliveryMode.value = false
+    isDeliveryRush.value = false
+    dailyDeliveriesCompleted.value = 0
+    dailyDeliveriesOnTime.value = 0
+    dailyDeliveriesLate.value = 0
+    
     processDeliveries()
     updateExpiration()
     
@@ -399,6 +462,9 @@ export function useGameLogic() {
     checkAndApplyEvent()
     generateInitialCustomers()
     startNextCustomer()
+    
+    // 检查并触发随机外卖高峰
+    checkAndTriggerRush()
   }
 
   const applyDayBonuses = () => {
@@ -416,6 +482,12 @@ export function useGameLogic() {
     ordersMultiplier.value = 1
     consumptionMultiplier.value = 1
     currentTimeLimit.value = baseTimeLimit.value
+    
+    // 应用金牌商家加成（客流+20%）
+    applyGoldMerchantBonus()
+    
+    // 应用差评警告惩罚（订单-30%）
+    applyBadReviewPenalty()
     
     if (day % 7 === 0) {
       currentEvent.value = {
@@ -513,6 +585,313 @@ export function useGameLogic() {
         sugar: selectedSugar ? { ...selectedSugar } : null,
         reward: baseReward + toppingBonus,
       },
+    }
+  }
+  
+  // ================== 外卖订单系统核心函数 ==================
+  const deliveryNotes = [
+    { id: 'thermal-bag', text: '加保温袋', emoji: '🧊', action: 'seal' },
+    { id: 'no-seal', text: '不要封口', emoji: '🚫', action: 'no-seal' },
+    { id: 'extra-sauce', text: '多要酱料', emoji: '🥫', action: 'extra' },
+    { id: 'urgent', text: '加急配送', emoji: '⚡', action: 'urgent' },
+  ]
+  
+  const createDeliveryOrder = () => {
+    customerIdCounter++
+    
+    const availableTeas = availableIngredients.value.filter(
+      ing => ing.type === 'tea' && getIngredientTotal(ing.id) > 0
+    )
+    const availableToppings = availableIngredients.value.filter(
+      ing => ing.type === 'topping' && getIngredientTotal(ing.id) > 0
+    )
+    const ices = unlockedIngredients.value.filter(ing => ing.type === 'ice')
+    const sugars = unlockedIngredients.value.filter(ing => ing.type === 'sugar')
+    
+    if (availableTeas.length === 0) {
+      return null
+    }
+    
+    const selectedTea = availableTeas[Math.floor(Math.random() * availableTeas.length)]
+    
+    const selectedToppings = []
+    const numToppings = Math.floor(Math.random() * 3)
+    for (let i = 0; i < numToppings && availableToppings.length > 0; i++) {
+      const topping = availableToppings[Math.floor(Math.random() * availableToppings.length)]
+      if (topping && !selectedToppings.find(t => t.id === topping.id)) {
+        selectedToppings.push({ ...topping })
+      }
+    }
+    
+    const selectedIce = ices.length > 0 ? ices[Math.floor(Math.random() * ices.length)] : null
+    const selectedSugar = sugars.length > 0 ? sugars[Math.floor(Math.random() * sugars.length)] : null
+    
+    // 随机添加备注（30%概率）
+    let note = null
+    if (Math.random() < 0.3) {
+      note = deliveryNotes[Math.floor(Math.random() * deliveryNotes.length)]
+    }
+    
+    const baseReward = 12
+    const toppingBonus = selectedToppings.length * 5
+    const deliveryFee = 3  // 配送费
+    const tip = note ? 4 : 2  // 小费
+    
+    // 基础时限 + 封口机加成
+    const baseDeliveryTime = 25
+    const deliveryTimeLimit = baseDeliveryTime + sealerTimeBonus.value
+    
+    return {
+      id: customerIdCounter,
+      type: 'delivery',
+      order: {
+        tea: { ...selectedTea },
+        toppings: selectedToppings,
+        ice: selectedIce ? { ...selectedIce } : null,
+        sugar: selectedSugar ? { ...selectedSugar } : null,
+        reward: baseReward + toppingBonus,
+        deliveryFee: deliveryFee,
+        tip: tip,
+        note: note,
+        noteFulfilled: false,
+      },
+      timeLeft: deliveryTimeLimit,
+      maxTime: deliveryTimeLimit,
+      createdAt: Date.now(),
+      status: 'waiting',
+    }
+  }
+  
+  // 触发外卖高峰
+  const triggerDeliveryRush = () => {
+    if (isDeliveryRush.value) return
+    
+    isDeliveryRush.value = true
+    rushStartTime.value = Date.now()
+    rushDuration.value = 45 + Math.floor(Math.random() * 30)  // 45-75秒
+    
+    showModalMessage('info', '🔥 外卖高峰来临！大量外卖订单即将到达！')
+    
+    // 立即生成3-5个外卖订单
+    const rushOrderCount = 3 + Math.floor(Math.random() * 3)
+    for (let i = 0; i < rushOrderCount; i++) {
+      setTimeout(() => {
+        const deliveryOrder = createDeliveryOrder()
+        if (deliveryOrder) {
+          deliveryOrders.value.push(deliveryOrder)
+        }
+      }, i * 2000)
+    }
+    
+    // 高峰期间额外生成订单
+    const rushInterval = setInterval(() => {
+      if (!isDeliveryRush.value) {
+        clearInterval(rushInterval)
+        return
+      }
+      if (deliveryOrders.value.length < 8) {
+        const deliveryOrder = createDeliveryOrder()
+        if (deliveryOrder) {
+          deliveryOrders.value.push(deliveryOrder)
+        }
+      }
+    }, 5000)
+    
+    // 高峰结束
+    setTimeout(() => {
+      isDeliveryRush.value = false
+      clearInterval(rushInterval)
+    }, rushDuration.value * 1000)
+  }
+  
+  // 检查并触发随机高峰
+  const checkAndTriggerRush = () => {
+    // 每天有40%概率触发外卖高峰
+    if (Math.random() < 0.4) {
+      // 在营业后的15-45秒内随机时间触发
+      const delay = 15000 + Math.random() * 30000
+      setTimeout(() => {
+        if (gamePhase.value === 'playing' && !isForceClosed.value) {
+          triggerDeliveryRush()
+        }
+      }, delay)
+    }
+  }
+  
+  // 切换外卖模式
+  const switchToDeliveryMode = (deliveryOrder = null) => {
+    if (isDeliveryMode.value && !deliveryOrder) {
+      // 切换回堂食模式
+      isDeliveryMode.value = false
+      currentDeliveryOrder.value = null
+      // 恢复堂食客户的计时器
+      if (currentCustomer.value) {
+        startTimer()
+      }
+      return
+    }
+    
+    if (!deliveryOrder && deliveryOrders.value.length > 0) {
+      deliveryOrder = deliveryOrders.value[0]
+    }
+    
+    if (!deliveryOrder) return
+    
+    // 暂停当前堂食计时器
+    if (timerInterval) {
+      clearInterval(timerInterval)
+      timerInterval = null
+    }
+    
+    isDeliveryMode.value = true
+    
+    if (!currentDeliveryOrder.value || currentDeliveryOrder.value.id !== deliveryOrder.id) {
+      const index = deliveryOrders.value.findIndex(o => o.id === deliveryOrder.id)
+      if (index !== -1) {
+        deliveryOrders.value.splice(index, 1)
+      }
+      currentDeliveryOrder.value = deliveryOrder
+      currentDeliveryOrder.value.status = 'preparing'
+    }
+    
+    cupContents.value = []
+    startDeliveryTimer()
+  }
+  
+  // 外卖计时器
+  let deliveryTimerInterval = null
+  
+  const startDeliveryTimer = () => {
+    if (deliveryTimerInterval) {
+      clearInterval(deliveryTimerInterval)
+    }
+    
+    deliveryTimerInterval = setInterval(() => {
+      if (currentDeliveryOrder.value && isDeliveryMode.value) {
+        currentDeliveryOrder.value.timeLeft--
+        
+        if (currentDeliveryOrder.value.timeLeft <= 0) {
+          handleDeliveryTimeout()
+        }
+      }
+    }, 1000)
+  }
+  
+  // 外卖超时处理
+  const handleDeliveryTimeout = () => {
+    if (deliveryTimerInterval) {
+      clearInterval(deliveryTimerInterval)
+      deliveryTimerInterval = null
+    }
+    
+    if (currentDeliveryOrder.value) {
+      currentDeliveryOrder.value.status = 'late'
+      dailyDeliveriesLate.value++
+      consecutiveOnTimeDays.value = 0
+      consecutiveLateDays.value++
+      
+      // 超时惩罚：扣口碑 + 罚款
+      const reputationPenalty = 15
+      const coinPenalty = 8
+      
+      reputation.value = Math.max(0, reputation.value - reputationPenalty)
+      coins.value = Math.max(0, coins.value - coinPenalty)
+      
+      showModalMessage('error', 
+        `😡 外卖超时！口碑 -${reputationPenalty}，金币 -${coinPenalty}。` +
+        `\n连续超时天数: ${consecutiveLateDays.value}`
+      )
+      
+      recordRevenue(false, -coinPenalty)
+      
+      // 检查差评警告
+      checkBadReviewWarning()
+      
+      setTimeout(() => {
+        currentDeliveryOrder.value = null
+        isDeliveryMode.value = false
+        // 检查是否有更多外卖订单
+        if (deliveryOrders.value.length > 0) {
+          // 切换到下一个外卖订单
+          switchToDeliveryMode(deliveryOrders.value[0])
+        } else {
+          // 回到堂食
+          startNextCustomer()
+        }
+      }, 2000)
+    }
+  }
+  
+  // 检查差评警告
+  const checkBadReviewWarning = () => {
+    if (consecutiveLateDays.value >= 2) {
+      isBadReviewWarning.value = true
+      showModalMessage('warning', 
+        `⚠️ 差评警告！连续 ${consecutiveLateDays.value} 天超时。` +
+        `\n次日订单将减少 30%！`
+      )
+    }
+  }
+  
+  // 满足外卖备注
+  const fulfillDeliveryNote = () => {
+    if (!currentDeliveryOrder.value || !currentDeliveryOrder.value.order.note) return
+    currentDeliveryOrder.value.order.noteFulfilled = true
+    showModalMessage('info', 
+      `✅ 已满足备注: ${currentDeliveryOrder.value.order.note.text}` +
+      `\n小费将翻倍！`
+    )
+  }
+  
+  // 检查差评警告状态并应用效果
+  const applyBadReviewPenalty = () => {
+    if (isBadReviewWarning.value) {
+      ordersMultiplier.value *= 0.7
+      showModalMessage('info', 
+        `📉 由于差评警告，今日订单减少 30%`
+      )
+      isBadReviewWarning.value = false
+    }
+  }
+  
+  // 检查金牌商家状态
+  const checkGoldMerchant = () => {
+    const total = dailyDeliveriesOnTime.value + dailyDeliveriesLate.value
+    if (total === 0) return
+    
+    const rate = Math.round((dailyDeliveriesOnTime.value / total) * 100)
+    
+    if (rate >= 80) {
+      consecutiveOnTimeDays.value++
+      consecutiveLateDays.value = 0
+      
+      if (consecutiveOnTimeDays.value >= 3 && !isGoldMerchant.value) {
+        isGoldMerchant.value = true
+        showModalMessage('success', 
+          `🏆 恭喜！连续 ${consecutiveOnTimeDays.value} 天准时率超80%！` +
+          `\n解锁「金牌商家」称号，次日客流 +20%！`
+        )
+      }
+    } else {
+      consecutiveOnTimeDays.value = 0
+      isGoldMerchant.value = false
+    }
+  }
+  
+  // 应用金牌商家效果
+  const applyGoldMerchantBonus = () => {
+    if (isGoldMerchant.value) {
+      ordersMultiplier.value *= 1.2
+      showModalMessage('info', 
+        `🏆 金牌商家生效！今日客流 +20%`
+      )
+    }
+  }
+  
+  // 更新封口机加成
+  const updateSealerBonus = (purchased) => {
+    if (purchased) {
+      sealerTimeBonus.value = 3  // 外卖时限+3秒
     }
   }
 
@@ -663,6 +1042,11 @@ export function useGameLogic() {
   }
 
   const serveDrink = () => {
+    if (isDeliveryMode.value && currentDeliveryOrder.value) {
+      serveDeliveryOrder()
+      return
+    }
+    
     if (!currentCustomer.value || !currentCustomer.value.order) return
     if (!canServe.value) return
     
@@ -737,6 +1121,120 @@ export function useGameLogic() {
       startNextCustomer()
     }, 1500)
   }
+  
+  // 外卖订单出餐
+  const serveDeliveryOrder = () => {
+    if (!currentDeliveryOrder.value) return
+    if (!canServeDelivery.value) return
+    
+    if (deliveryTimerInterval) {
+      clearInterval(deliveryTimerInterval)
+      deliveryTimerInterval = null
+    }
+    
+    const order = currentDeliveryOrder.value.order
+    const isCorrect = checkOrder(order)
+    
+    let usedExpired = false
+    const cupTea = cupContents.value.find(item => item.type === 'tea')
+    if (cupTea) {
+      if (consumeInventory(cupTea.id)) {
+        usedExpired = true
+      }
+    }
+    
+    const cupToppings = cupContents.value.filter(item => item.type === 'topping')
+    cupToppings.forEach(topping => {
+      if (consumeInventory(topping.id)) {
+        usedExpired = true
+      }
+    })
+    
+    if (usedExpired) {
+      applyReputationPenalty('使用了过期原料')
+    }
+    
+    if (isCorrect && !usedExpired) {
+      // 检查是否准时
+      const isOnTime = currentDeliveryOrder.value.timeLeft > 0
+      
+      // 基础奖励
+      const baseReward = Math.floor(order.reward * coinMultiplier.value)
+      let totalReward = baseReward
+      let messageParts = []
+      
+      // 准时额外获得配送费
+      if (isOnTime) {
+        totalReward += order.deliveryFee
+        dailyDeliveriesOnTime.value++
+        messageParts.push(`准时送达！配送费 +${order.deliveryFee}`)
+        
+        // 检查备注是否满足
+        if (order.note && order.noteFulfilled) {
+          // 小费翻倍
+          const doubleTip = order.tip * 2
+          totalReward += doubleTip
+          messageParts.push(`备注满足！小费翻倍 +${doubleTip}`)
+        } else if (order.note && !order.noteFulfilled) {
+          // 未满足备注，无小费
+          messageParts.push(`备注未满足，无小费`)
+        } else {
+          // 无备注，正常小费
+          totalReward += order.tip
+          messageParts.push(`小费 +${order.tip}`)
+        }
+      } else {
+        // 超时但订单正确 - 已经在超时处理中扣过了，这里只记录
+        dailyDeliveriesLate.value++
+        messageParts.push(`送达完成（已超时）`)
+      }
+      
+      coins.value += totalReward
+      dailyDeliveriesCompleted.value++
+      
+      const finalMessage = `外卖订单完成！获得 ${totalReward} 金币 🎉\n${messageParts.join('\n')}`
+      showModalMessage('success', finalMessage)
+      
+      recordRevenue(true, totalReward)
+    } else {
+      const penalty = usedExpired ? 12 : 8
+      coins.value = Math.max(0, coins.value - penalty)
+      
+      // 订单错误也视为超时
+      currentDeliveryOrder.value.status = 'late'
+      dailyDeliveriesLate.value++
+      consecutiveOnTimeDays.value = 0
+      consecutiveLateDays.value++
+      checkBadReviewWarning()
+      
+      const errorMessage = usedExpired 
+        ? `外卖订单使用了变质原料！扣除 ${penalty} 金币 😢` 
+        : `外卖订单错误！扣除 ${penalty} 金币 😢`
+      showModalMessage('error', errorMessage)
+      
+      recordRevenue(false, -penalty)
+    }
+    
+    if (allTeasEmpty.value) {
+      setTimeout(() => {
+        forceCloseShop()
+      }, 1500)
+      return
+    }
+    
+    setTimeout(() => {
+      currentDeliveryOrder.value = null
+      
+      // 检查是否有更多外卖订单
+      if (deliveryOrders.value.length > 0) {
+        switchToDeliveryMode(deliveryOrders.value[0])
+      } else {
+        // 回到堂食
+        isDeliveryMode.value = false
+        startNextCustomer()
+      }
+    }, 1500)
+  }
 
   const checkOrder = (order) => {
     const cupTea = cupContents.value.find(item => item.type === 'tea')
@@ -791,6 +1289,27 @@ export function useGameLogic() {
       clearInterval(timerInterval)
       timerInterval = null
     }
+    if (deliveryTimerInterval) {
+      clearInterval(deliveryTimerInterval)
+      deliveryTimerInterval = null
+    }
+    
+    // 检查今日外卖准时率并更新连续状态
+    checkGoldMerchant()
+    
+    // 显示今日外卖统计
+    const totalDeliveries = dailyDeliveriesOnTime.value + dailyDeliveriesLate.value
+    if (totalDeliveries > 0) {
+      const rate = Math.round((dailyDeliveriesOnTime.value / totalDeliveries) * 100)
+      showModalMessage('info', 
+        `📊 今日外卖统计：\n` +
+        `完成: ${totalDeliveries} 单\n` +
+        `准时: ${dailyDeliveriesOnTime.value} 单\n` +
+        `超时: ${dailyDeliveriesLate.value} 单\n` +
+        `准时率: ${rate}%\n` +
+        `连续准天数: ${consecutiveOnTimeDays.value}`
+      )
+    }
     
     gamePhase.value = 'shop'
     showShop.value = true
@@ -808,6 +1327,16 @@ export function useGameLogic() {
     
     if (item.effect === 'timeBonus') {
       pendingBonuses.timeBonus += item.effectValue
+      // 如果是封口机，同时更新外卖时限加成
+      if (item.id === 'sealer') {
+        updateSealerBonus(true)
+        showModalMessage('success', 
+          `购买成功！${item.name} 已添加\n` +
+          `堂食时限 +${item.effectValue}秒\n` +
+          `外卖时限 +3秒`
+        )
+        return
+      }
     } else if (item.effect === 'patienceBonus') {
       pendingBonuses.patienceBonus += item.effectValue
     } else if (item.effect === 'unlockToppings') {
@@ -885,6 +1414,27 @@ export function useGameLogic() {
     isForceClosed,
     allTeasEmpty,
     consumptionMultiplier,
+    // 外卖订单系统
+    deliveryOrders,
+    currentDeliveryOrder,
+    isDeliveryMode,
+    isDeliveryRush,
+    dailyDeliveriesCompleted,
+    dailyDeliveriesOnTime,
+    dailyDeliveriesLate,
+    consecutiveOnTimeDays,
+    consecutiveLateDays,
+    isGoldMerchant,
+    isBadReviewWarning,
+    sealerTimeBonus,
+    canServeDelivery,
+    hasActiveDeliveries,
+    onTimeRate,
+    rushTimeRemaining,
+    // 外卖函数
+    switchToDeliveryMode,
+    fulfillDeliveryNote,
+    triggerDeliveryRush,
     getIngredientTotal,
     hasExpiredStock,
     addToCart,

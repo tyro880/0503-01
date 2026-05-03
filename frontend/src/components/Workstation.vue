@@ -61,9 +61,9 @@
             class="action-btn pixel-btn serve-btn"
             @click="$emit('serve-drink')"
             :disabled="!canServe"
-            :class="{ 'highlight': canServe }"
+            :class="{ 'highlight': canServe, 'delivery-mode': isDeliveryMode }"
           >
-            出杯 🍵
+            {{ isDeliveryMode ? '配送 🛵' : '出杯 🍵' }}
           </button>
         </div>
       </div>
@@ -157,9 +157,16 @@
       </div>
       
       <div class="right-panel">
+        <div class="mode-indicator" v-if="isDeliveryMode">
+          <span class="mode-emoji">🛵</span>
+          <span class="mode-text pixel-text">外卖模式</span>
+        </div>
+        
         <div class="customer-demand" v-if="currentOrder">
-          <h4 class="area-title pixel-text demand-title">👤 顾客需求</h4>
-          <div class="demand-card pixel-border">
+          <h4 class="area-title pixel-text demand-title">
+            {{ isDeliveryMode ? '📦 外卖订单' : '👤 顾客需求' }}
+          </h4>
+          <div class="demand-card pixel-border" :class="{ 'delivery-card': isDeliveryMode }">
             <div class="demand-item">
               <span class="demand-label pixel-text">茶底:</span>
               <span class="demand-value pixel-text">{{ currentOrder.tea?.name || '-' }}</span>
@@ -182,9 +189,34 @@
               <span class="demand-value pixel-text">{{ currentOrder.sugar?.name || '-' }}</span>
             </div>
             
-            <div class="demand-reward">
-              <span class="coin-icon">💰</span>
-              <span class="reward-text pixel-text">奖励: +{{ currentOrder.reward }}</span>
+            <!-- 外卖订单额外信息 -->
+            <div class="demand-note" v-if="isDeliveryMode && currentOrder.note">
+              <div class="note-header">
+                <span class="note-emoji">{{ currentOrder.note.emoji }}</span>
+                <span class="note-label pixel-text">备注:</span>
+                <span class="note-text pixel-text">{{ currentOrder.note.text }}</span>
+              </div>
+              <div class="note-status" v-if="currentOrder.noteFulfilled">
+                <span class="fulfilled-text pixel-text">已满足 ✓ (小费翻倍)</span>
+              </div>
+            </div>
+            
+            <div class="demand-reward" :class="{ 'delivery-reward': isDeliveryMode }">
+              <div class="reward-row">
+                <span class="coin-icon">💰</span>
+                <span class="reward-text pixel-text">基础: +{{ currentOrder.reward }}</span>
+              </div>
+              <div class="reward-row" v-if="isDeliveryMode && currentOrder.deliveryFee">
+                <span class="coin-icon">🚚</span>
+                <span class="reward-text pixel-text">配送费: +{{ currentOrder.deliveryFee }}</span>
+              </div>
+              <div class="reward-row" v-if="isDeliveryMode && currentOrder.tip">
+                <span class="coin-icon">💡</span>
+                <span class="reward-text pixel-text">
+                  小费: +{{ currentOrder.noteFulfilled ? currentOrder.tip * 2 : currentOrder.tip }}
+                  <span v-if="currentOrder.note && !currentOrder.noteFulfilled" class="tip-hint">(满足备注翻倍)</span>
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -263,6 +295,10 @@ const props = defineProps({
     default: () => ({}),
   },
   isForceClosed: {
+    type: Boolean,
+    default: false,
+  },
+  isDeliveryMode: {
     type: Boolean,
     default: false,
   },
@@ -1244,5 +1280,118 @@ const getItemEmoji = (item) => {
   background-image: 
     radial-gradient(circle at 30% 30%, #e1bee7 0%, #ce93d8 50%, #ba68c8 100%);
   box-shadow: inset 0 0 8px rgba(186, 104, 200, 0.6);
+}
+
+.serve-btn.delivery-mode {
+  background-color: #1976d2;
+  border-color: #1565c0;
+}
+
+.serve-btn.delivery-mode.highlight {
+  background-color: #2196f3;
+  animation: pulse-blue 1s infinite;
+}
+
+.mode-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: linear-gradient(135deg, #1976d2 0%, #1565c0 100%);
+  border-radius: 4px;
+  margin-bottom: 5px;
+}
+
+.mode-emoji {
+  font-size: 20px;
+}
+
+.mode-text {
+  font-size: 14px;
+  font-weight: bold;
+  color: #fff;
+}
+
+.demand-card.delivery-card {
+  background-color: #e3f2fd;
+  border-color: #64b5f6;
+}
+
+.demand-card.delivery-card .demand-item {
+  background-color: #fff;
+  border-color: #bbdefb;
+}
+
+.demand-card.delivery-card .demand-label {
+  color: #1565c0;
+}
+
+.demand-note {
+  margin-top: 8px;
+  padding: 8px;
+  background-color: #fff3e0;
+  border: 2px solid #ffb74d;
+  border-radius: 4px;
+}
+
+.note-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.note-emoji {
+  font-size: 16px;
+}
+
+.note-label {
+  font-size: 12px;
+  font-weight: bold;
+  color: #e65100;
+}
+
+.note-text {
+  font-size: 12px;
+  color: #5d4037;
+  font-weight: bold;
+}
+
+.note-status {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed #ffcc80;
+}
+
+.fulfilled-text {
+  font-size: 11px;
+  color: #2e7d32;
+  font-weight: bold;
+}
+
+.demand-reward.delivery-reward {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  background-color: #e8f5e9;
+  border-color: #81c784;
+}
+
+.reward-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tip-hint {
+  font-size: 10px;
+  color: #e65100;
+  margin-left: 4px;
+}
+
+@keyframes pulse-blue {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.02); }
 }
 </style>
