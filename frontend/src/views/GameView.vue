@@ -39,6 +39,7 @@
         :rush-time-remaining="rushTimeRemaining"
         :is-gold-merchant="isGoldMerchant"
         :is-bad-review-warning="isBadReviewWarning"
+        :bad-review-warning-details="badReviewWarningDetails"
         @switch-mode="handleSwitchMode"
         @select-delivery="handleSelectDelivery"
         @fulfill-note="handleFulfillNote"
@@ -109,6 +110,7 @@ const {
   rushTimeRemaining,
   isGoldMerchant,
   isBadReviewWarning,
+  badReviewWarningDetails,
   // 函数
   initGame,
   addIngredient,

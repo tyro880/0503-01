@@ -63,7 +63,7 @@
             :disabled="!canServe"
             :class="{ 'highlight': canServe, 'delivery-mode': isDeliveryMode }"
           >
-            {{ isDeliveryMode ? '配送 🛵' : '出杯 🍵' }}
+            {{ isDeliveryMode ? '打包配送 🛵' : '出杯 🍵' }}
           </button>
         </div>
       </div>

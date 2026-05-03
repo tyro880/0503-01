@@ -56,6 +56,18 @@ export function useGameLogic() {
   const isGoldMerchant = ref(false)
   const isBadReviewWarning = ref(false)
   
+  // 差评警告详情（用于显示给玩家）
+  const badReviewWarningDetails = ref({
+    active: false,
+    yesterdayLateCount: 0,
+    reputationLost: 0,
+    orderPenalty: '30%',
+  })
+  
+  // 昨日外卖统计
+  const yesterdayDeliveriesLate = ref(0)
+  const yesterdayReputationLost = ref(0)
+  
   // 封口机升级加成
   const sealerTimeBonus = ref(0)
   
@@ -826,6 +838,12 @@ export function useGameLogic() {
   const checkBadReviewWarning = () => {
     if (consecutiveLateDays.value >= 2) {
       isBadReviewWarning.value = true
+      badReviewWarningDetails.value = {
+        active: true,
+        yesterdayLateCount: dailyDeliveriesLate.value,
+        reputationLost: 0,
+        orderPenalty: '30%',
+      }
       showModalMessage('warning', 
         `⚠️ 差评警告！连续 ${consecutiveLateDays.value} 天超时。` +
         `\n次日订单将减少 30%！`
@@ -845,11 +863,21 @@ export function useGameLogic() {
   
   // 检查差评警告状态并应用效果
   const applyBadReviewPenalty = () => {
-    if (isBadReviewWarning.value) {
+    if (isBadReviewWarning.value || badReviewWarningDetails.value.active) {
       ordersMultiplier.value *= 0.7
+      
+      // 设置显示详情（用于面板显示）
+      badReviewWarningDetails.value = {
+        active: true,
+        yesterdayLateCount: yesterdayDeliveriesLate.value > 0 ? yesterdayDeliveriesLate.value : dailyDeliveriesLate.value,
+        reputationLost: yesterdayReputationLost.value > 0 ? yesterdayReputationLost.value : 15,
+        orderPenalty: '30%',
+      }
+      
       showModalMessage('info', 
         `📉 由于差评警告，今日订单减少 30%`
       )
+      
       isBadReviewWarning.value = false
     }
   }
@@ -1294,6 +1322,11 @@ export function useGameLogic() {
       deliveryTimerInterval = null
     }
     
+    // 保存今日超单数到昨日（用于次日显示）
+    yesterdayDeliveriesLate.value = dailyDeliveriesLate.value
+    // 估算昨日口碑损失（假设每单超时扣15口碑）
+    yesterdayReputationLost.value = dailyDeliveriesLate.value * 15
+    
     // 检查今日外卖准时率并更新连续状态
     checkGoldMerchant()
     
@@ -1426,6 +1459,8 @@ export function useGameLogic() {
     consecutiveLateDays,
     isGoldMerchant,
     isBadReviewWarning,
+    badReviewWarningDetails,
+    yesterdayDeliveriesLate,
     sealerTimeBonus,
     canServeDelivery,
     hasActiveDeliveries,
