@@ -1,0 +1,861 @@
+<template>
+  <div class="workstation pixel-border">
+    <div class="workstation-layout">
+      <div class="cup-area">
+        <h4 class="area-title pixel-text">杯子</h4>
+        <div 
+          class="cup-container drop-zone"
+          :class="{ 'drag-over': isDragOver }"
+          @dragover.prevent="onDragOver"
+          @dragleave="onDragLeave"
+          @drop="onDrop"
+        >
+          <div class="cup">
+            <div class="cup-top"></div>
+            <div class="cup-body">
+              <div class="cup-liquid" v-if="hasTea">
+                <div 
+                  v-for="(layer, index) in cupLayers" 
+                  :key="index"
+                  class="liquid-layer"
+                  :class="layer.type"
+                  :id="layer.id"
+                  :style="{ bottom: index * 20 + 'px' }"
+                ></div>
+              </div>
+              <div v-else class="cup-empty">
+                <span class="empty-text pixel-text">空杯</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <div class="cup-contents-list" v-if="cupContents.length > 0">
+          <div class="contents-item" v-for="(item, index) in cupContents" :key="index">
+            <span class="item-name pixel-text">{{ item.name }}</span>
+            <button 
+              class="remove-btn pixel-btn"
+              @click="removeItem(index)"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+        
+        <div class="action-buttons">
+          <button 
+            class="action-btn pixel-btn"
+            @click="$emit('clear-cup')"
+            :disabled="cupContents.length === 0"
+          >
+            清空杯子
+          </button>
+          <button 
+            class="action-btn pixel-btn serve-btn"
+            @click="$emit('serve-drink')"
+            :disabled="!canServe"
+            :class="{ 'highlight': canServe }"
+          >
+            出杯 🍵
+          </button>
+        </div>
+      </div>
+      
+      <div class="ingredients-area">
+        <h4 class="area-title pixel-text">配料区</h4>
+        
+        <div class="ingredient-category">
+          <h5 class="category-title pixel-text">🍵 茶底</h5>
+          <div class="ingredient-grid">
+            <div 
+              v-for="ing in teaIngredients" 
+              :key="ing.id"
+              class="ingredient-item pixel-border"
+              draggable="true"
+              :class="{ 'dragging': draggedIngredient?.id === ing.id }"
+              @dragstart="onDragStart(ing, $event)"
+              @dragend="onDragEnd"
+            >
+              <span class="ingredient-icon">🍵</span>
+              <span class="ingredient-name pixel-text">{{ ing.name }}</span>
+            </div>
+          </div>
+        </div>
+        
+        <div class="ingredient-category">
+          <h5 class="category-title pixel-text">🧋 配料</h5>
+          <div class="ingredient-grid">
+            <div 
+              v-for="ing in toppingIngredients" 
+              :key="ing.id"
+              class="ingredient-item pixel-border topping-item"
+              :class="[ing.id, { 'dragging': draggedIngredient?.id === ing.id }]"
+              draggable="true"
+              @dragstart="onDragStart(ing, $event)"
+              @dragend="onDragEnd"
+            >
+              <span class="ingredient-name pixel-text topping-label">{{ ing.name }}</span>
+            </div>
+          </div>
+        </div>
+        
+        <div class="ingredient-category">
+          <h5 class="category-title pixel-text">🧊 冰度</h5>
+          <div class="ingredient-grid">
+            <div 
+              v-for="ing in iceIngredients" 
+              :key="ing.id"
+              class="ingredient-item pixel-border"
+              draggable="true"
+              :class="{ 'dragging': draggedIngredient?.id === ing.id }"
+              @dragstart="onDragStart(ing, $event)"
+              @dragend="onDragEnd"
+            >
+              <span class="ingredient-icon">🧊</span>
+              <span class="ingredient-name pixel-text">{{ ing.name }}</span>
+            </div>
+          </div>
+        </div>
+        
+        <div class="ingredient-category">
+          <h5 class="category-title pixel-text">🍬 糖度</h5>
+          <div class="ingredient-grid">
+            <div 
+              v-for="ing in sugarIngredients" 
+              :key="ing.id"
+              class="ingredient-item pixel-border"
+              draggable="true"
+              :class="{ 'dragging': draggedIngredient?.id === ing.id }"
+              @dragstart="onDragStart(ing, $event)"
+              @dragend="onDragEnd"
+            >
+              <span class="ingredient-icon">🍬</span>
+              <span class="ingredient-name pixel-text">{{ ing.name }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <div class="order-preview" v-if="currentOrder">
+        <h4 class="area-title pixel-text">当前订单</h4>
+        <div class="order-card pixel-border">
+          <div class="order-item">
+            <span class="order-label pixel-text">茶底:</span>
+            <span class="order-value pixel-text">{{ currentOrder.tea?.name || '-' }}</span>
+            <span 
+              class="check-icon"
+              :class="{ 'correct': hasCorrectTea }"
+            >
+              {{ hasCorrectTea ? '✓' : '○' }}
+            </span>
+          </div>
+          
+          <div class="order-item" v-if="currentOrder.toppings?.length > 0">
+            <span class="order-label pixel-text">配料:</span>
+            <span class="order-value pixel-text">
+              {{ currentOrder.toppings?.map(t => t.name).join('、') || '-' }}
+            </span>
+            <span 
+              class="check-icon"
+              :class="{ 'correct': hasCorrectToppings }"
+            >
+              {{ hasCorrectToppings ? '✓' : '○' }}
+            </span>
+          </div>
+          
+          <div class="order-item" v-if="currentOrder.ice">
+            <span class="order-label pixel-text">冰度:</span>
+            <span class="order-value pixel-text">{{ currentOrder.ice?.name || '-' }}</span>
+            <span 
+              class="check-icon"
+              :class="{ 'correct': hasCorrectIce }"
+            >
+              {{ hasCorrectIce ? '✓' : '○' }}
+            </span>
+          </div>
+          
+          <div class="order-item" v-if="currentOrder.sugar">
+            <span class="order-label pixel-text">糖度:</span>
+            <span class="order-value pixel-text">{{ currentOrder.sugar?.name || '-' }}</span>
+            <span 
+              class="check-icon"
+              :class="{ 'correct': hasCorrectSugar }"
+            >
+              {{ hasCorrectSugar ? '✓' : '○' }}
+            </span>
+          </div>
+          
+          <div class="order-reward-info">
+            <span class="coin-icon">💰</span>
+            <span class="reward-text pixel-text">完成奖励: +{{ currentOrder.reward }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed } from 'vue'
+
+const props = defineProps({
+  ingredients: {
+    type: Array,
+    required: true,
+  },
+  currentOrder: {
+    type: Object,
+    default: null,
+  },
+  cupContents: {
+    type: Array,
+    default: () => [],
+  },
+  canServe: {
+    type: Boolean,
+    default: false,
+  },
+})
+
+const emit = defineEmits(['add-ingredient', 'remove-ingredient', 'serve-drink', 'clear-cup'])
+
+const draggedIngredient = ref(null)
+const isDragOver = ref(false)
+
+const teaIngredients = computed(() => 
+  props.ingredients.filter(ing => ing.type === 'tea')
+)
+
+const toppingIngredients = computed(() => 
+  props.ingredients.filter(ing => ing.type === 'topping')
+)
+
+const iceIngredients = computed(() => 
+  props.ingredients.filter(ing => ing.type === 'ice')
+)
+
+const sugarIngredients = computed(() => 
+  props.ingredients.filter(ing => ing.type === 'sugar')
+)
+
+const hasTea = computed(() => 
+  props.cupContents.some(item => item.type === 'tea')
+)
+
+const cupLayers = computed(() => {
+  const layers = []
+  const tea = props.cupContents.find(item => item.type === 'tea')
+  if (tea) {
+    layers.push({ type: 'tea', id: tea.id })
+  }
+  
+  const toppings = props.cupContents.filter(item => item.type === 'topping')
+  toppings.forEach((t, i) => {
+    layers.push({ type: 'topping', id: t.id })
+  })
+  
+  return layers
+})
+
+const hasCorrectTea = computed(() => {
+  if (!props.currentOrder?.tea) return false
+  return props.cupContents.some(
+    item => item.type === 'tea' && item.id === props.currentOrder.tea.id
+  )
+})
+
+const hasCorrectToppings = computed(() => {
+  if (!props.currentOrder?.toppings || props.currentOrder.toppings.length === 0) return true
+  
+  const orderToppingIds = props.currentOrder.toppings.map(t => t.id)
+  const cupToppingIds = props.cupContents
+    .filter(item => item.type === 'topping')
+    .map(item => item.id)
+  
+  if (orderToppingIds.length !== cupToppingIds.length) return false
+  
+  return orderToppingIds.every(id => cupToppingIds.includes(id))
+})
+
+const hasCorrectIce = computed(() => {
+  if (!props.currentOrder?.ice) return true
+  return props.cupContents.some(
+    item => item.type === 'ice' && item.id === props.currentOrder.ice.id
+  )
+})
+
+const hasCorrectSugar = computed(() => {
+  if (!props.currentOrder?.sugar) return true
+  return props.cupContents.some(
+    item => item.type === 'sugar' && item.id === props.currentOrder.sugar.id
+  )
+})
+
+const getIngredientIcon = (type) => {
+  const icons = {
+    tea: '🍵',
+    topping: '🧋',
+    ice: '🧊',
+    sugar: '🍬',
+  }
+  return icons[type] || '🥤'
+}
+
+const getToppingIcon = (id) => {
+  const toppingIcons = {
+    'pearl': '⚫',
+    'coconut': '🟡',
+    'grass-jelly': '🟤',
+    'pudding': '🟠',
+    'taro': '🟣',
+  }
+  return toppingIcons[id] || '🧋'
+}
+
+const getContentIcon = (item) => {
+  if (item.type === 'topping') {
+    return getToppingIcon(item.id)
+  }
+  return getIngredientIcon(item.type)
+}
+
+const onDragStart = (ingredient, event) => {
+  draggedIngredient.value = ingredient
+  event.dataTransfer.effectAllowed = 'move'
+  event.dataTransfer.setData('text/plain', JSON.stringify(ingredient))
+}
+
+const onDragEnd = () => {
+  draggedIngredient.value = null
+  isDragOver.value = false
+}
+
+const onDragOver = (event) => {
+  event.preventDefault()
+  isDragOver.value = true
+}
+
+const onDragLeave = () => {
+  isDragOver.value = false
+}
+
+const onDrop = (event) => {
+  event.preventDefault()
+  isDragOver.value = false
+  
+  if (draggedIngredient.value) {
+    emit('add-ingredient', draggedIngredient.value)
+  }
+  
+  draggedIngredient.value = null
+}
+
+const removeItem = (index) => {
+  emit('remove-ingredient', index)
+}
+</script>
+
+<style scoped>
+.workstation {
+  flex: 1;
+  background-color: #ffe4c4;
+  padding: 15px;
+  overflow: hidden;
+}
+
+.workstation-layout {
+  display: flex;
+  height: 100%;
+  gap: 20px;
+}
+
+.cup-area {
+  width: 250px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+}
+
+.area-title {
+  font-size: 18px;
+  font-weight: bold;
+  margin-bottom: 10px;
+}
+
+.cup-container {
+  width: 180px;
+  height: 250px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #fff8e7;
+  border: 3px dashed #d4a574;
+  transition: all 0.2s;
+}
+
+.cup-container.drag-over {
+  background-color: rgba(255, 204, 128, 0.5);
+  border-color: #ff6b6b;
+  border-style: solid;
+}
+
+.cup {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.cup-top {
+  width: 120px;
+  height: 15px;
+  background-color: #d4a574;
+  border: 3px solid #8b4513;
+  border-bottom: none;
+}
+
+.cup-body {
+  width: 100px;
+  height: 160px;
+  background-color: rgba(255, 255, 255, 0.3);
+  border: 3px solid #8b4513;
+  border-top: none;
+  position: relative;
+  overflow: hidden;
+}
+
+.cup-liquid {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  min-height: 20px;
+}
+
+.liquid-layer {
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 2px;
+}
+
+.liquid-layer.tea {
+  background-color: #d4a574;
+  background-image: 
+    linear-gradient(45deg, rgba(139, 69, 19, 0.1) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(139, 69, 19, 0.1) 25%, transparent 25%);
+  background-size: 10px 10px;
+}
+
+.liquid-layer.topping {
+  background-color: #8b4513;
+}
+
+.liquid-layer[id="black-tea"] {
+  background-color: #8b4513;
+  background-image: 
+    radial-gradient(circle, rgba(139, 69, 19, 0.8) 20%, rgba(60, 30, 10, 0.9) 100%);
+}
+
+.liquid-layer[id="green-tea"] {
+  background-color: #4caf50;
+  background-image: 
+    radial-gradient(circle, rgba(76, 175, 80, 0.8) 20%, rgba(27, 94, 32, 0.9) 100%);
+}
+
+.liquid-layer[id="milk-tea"] {
+  background-color: #d7ccc8;
+  background-image: 
+    radial-gradient(circle, rgba(215, 204, 200, 0.9) 20%, rgba(121, 85, 72, 0.8) 100%);
+}
+
+.liquid-layer[id="pearl"] {
+  background-color: #212121;
+  background-image: 
+    radial-gradient(circle at 30% 30%, #424242 0%, #212121 50%, #000 100%);
+  box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.5);
+}
+
+.liquid-layer[id="coconut"] {
+  background-color: #fff9c4;
+  background-image: 
+    radial-gradient(circle at 30% 30%, #fffde7 0%, #fff9c4 50%, #fdd835 100%);
+  box-shadow: inset 0 0 8px rgba(255, 235, 59, 0.5);
+}
+
+.liquid-layer[id="grass-jelly"] {
+  background-color: #3e2723;
+  background-image: 
+    radial-gradient(circle at 30% 30%, #5d4037 0%, #3e2723 50%, #1b0000 100%);
+  box-shadow: inset 0 0 8px rgba(62, 39, 35, 0.8);
+}
+
+.liquid-layer[id="pudding"] {
+  background-color: #ffcc80;
+  background-image: 
+    radial-gradient(circle at 30% 30%, #ffdb9b 0%, #ffcc80 50%, #ffb74d 100%);
+  box-shadow: inset 0 0 8px rgba(255, 183, 77, 0.6);
+}
+
+.liquid-layer[id="taro"] {
+  background-color: #ce93d8;
+  background-image: 
+    radial-gradient(circle at 30% 30%, #e1bee7 0%, #ce93d8 50%, #ba68c8 100%);
+  box-shadow: inset 0 0 8px rgba(186, 104, 200, 0.6);
+}
+
+.layer-icon {
+  font-size: 12px;
+}
+
+.cup-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+
+.empty-text {
+  color: #d4a574;
+  opacity: 0.5;
+}
+
+.cup-contents-list {
+  width: 100%;
+  max-height: 150px;
+  overflow-y: auto;
+  background-color: #fff8e7;
+  border: 2px solid #d4a574;
+  padding: 10px;
+}
+
+.contents-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px;
+  margin-bottom: 5px;
+  background-color: #fff;
+  border: 1px solid #d4a574;
+}
+
+.item-icon {
+  font-size: 16px;
+}
+
+.item-name {
+  flex: 1;
+  font-size: 14px;
+}
+
+.remove-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.action-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.action-btn {
+  width: 100%;
+  padding: 12px;
+  font-size: 16px;
+  font-weight: bold;
+}
+
+.serve-btn.highlight {
+  background-color: #4caf50;
+  color: #fff;
+  animation: pulse 1s infinite;
+}
+
+.ingredients-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  overflow-y: auto;
+  padding-right: 10px;
+}
+
+.ingredient-category {
+  background-color: #fff8e7;
+  border: 2px solid #d4a574;
+  padding: 10px;
+}
+
+.category-title {
+  font-size: 14px;
+  font-weight: bold;
+  margin-bottom: 10px;
+  color: #8b4513;
+}
+
+.ingredient-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+  gap: 10px;
+}
+
+.ingredient-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 10px;
+  background-color: #fff;
+  cursor: grab;
+  transition: all 0.2s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.ingredient-item::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-image: 
+    linear-gradient(45deg, rgba(255,255,255,0.1) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255,255,255,0.1) 25%, transparent 25%);
+  background-size: 8px 8px;
+  pointer-events: none;
+}
+
+.ingredient-item:hover {
+  background-color: #fff3cd;
+  transform: translateY(-4px) scale(1.02);
+  box-shadow: 
+    0 8px 0 rgba(139, 69, 19, 0.3),
+    0 12px 20px rgba(139, 69, 19, 0.2);
+}
+
+.ingredient-item:active {
+  cursor: grabbing;
+  transform: translateY(-2px) scale(0.98);
+}
+
+.ingredient-item.dragging {
+  opacity: 0.6;
+  transform: scale(1.1) rotate(5deg);
+  z-index: 100;
+}
+
+.ingredient-item[draggable="true"]:hover .ingredient-icon {
+  animation: wiggle 0.5s ease infinite;
+}
+
+@keyframes wiggle {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(5deg); }
+}
+
+.ingredient-icon {
+  font-size: 28px;
+  filter: drop-shadow(2px 2px 0 rgba(0,0,0,0.2));
+  transition: all 0.2s ease;
+}
+
+.ingredient-name {
+  font-size: 12px;
+  font-weight: bold;
+  text-align: center;
+  text-shadow: 1px 1px 0 rgba(255,255,255,0.8);
+  position: relative;
+  z-index: 1;
+}
+
+.topping-label {
+  font-size: 14px;
+}
+
+.topping-item.pearl {
+  background-color: #424242;
+  border-color: #212121;
+}
+
+.topping-item.pearl::before {
+  background-image: 
+    radial-gradient(circle at 30% 30%, #616161 20%, #424242 60%);
+}
+
+.topping-item.pearl:hover {
+  background-color: #616161;
+}
+
+.topping-item.pearl .topping-label {
+  color: #fff;
+  text-shadow: 1px 1px 0 rgba(0,0,0,0.5);
+}
+
+.topping-item.coconut {
+  background-color: #fff9c4;
+  border-color: #fdd835;
+}
+
+.topping-item.coconut::before {
+  background-image: 
+    radial-gradient(circle at 30% 30%, #fffde7 20%, #fff9c4 60%);
+}
+
+.topping-item.coconut:hover {
+  background-color: #fff59d;
+}
+
+.topping-item.coconut .topping-label {
+  color: #f57f17;
+  text-shadow: 1px 1px 0 rgba(255,255,255,0.8);
+}
+
+.topping-item.grass-jelly {
+  background-color: #5d4037;
+  border-color: #3e2723;
+}
+
+.topping-item.grass-jelly::before {
+  background-image: 
+    radial-gradient(circle at 30% 30%, #795548 20%, #5d4037 60%);
+}
+
+.topping-item.grass-jelly:hover {
+  background-color: #795548;
+}
+
+.topping-item.grass-jelly .topping-label {
+  color: #fff;
+  text-shadow: 1px 1px 0 rgba(0,0,0,0.5);
+}
+
+.topping-item.pudding {
+  background-color: #ffcc80;
+  border-color: #ffb74d;
+}
+
+.topping-item.pudding::before {
+  background-image: 
+    radial-gradient(circle at 30% 30%, #ffdb9b 20%, #ffcc80 60%);
+}
+
+.topping-item.pudding:hover {
+  background-color: #ffd59a;
+}
+
+.topping-item.pudding .topping-label {
+  color: #e65100;
+  text-shadow: 1px 1px 0 rgba(255,255,255,0.8);
+}
+
+.topping-item.taro {
+  background-color: #ce93d8;
+  border-color: #ba68c8;
+}
+
+.topping-item.taro::before {
+  background-image: 
+    radial-gradient(circle at 30% 30%, #e1bee7 20%, #ce93d8 60%);
+}
+
+.topping-item.taro:hover {
+  background-color: #d6a7de;
+}
+
+.topping-item.taro .topping-label {
+  color: #4a148c;
+  text-shadow: 1px 1px 0 rgba(255,255,255,0.8);
+}
+
+.order-preview {
+  width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.order-card {
+  background-color: #fff8e7;
+  padding: 15px;
+}
+
+.order-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 5px;
+  background-color: #fff;
+  border: 1px solid #d4a574;
+}
+
+.order-label {
+  font-size: 14px;
+  font-weight: bold;
+  color: #8b4513;
+  min-width: 40px;
+}
+
+.order-value {
+  flex: 1;
+  font-size: 14px;
+}
+
+.check-icon {
+  font-size: 16px;
+  color: #999;
+}
+
+.check-icon.correct {
+  color: #4caf50;
+  font-weight: bold;
+}
+
+.order-reward-info {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 15px;
+  padding: 10px;
+  background-color: #fff3cd;
+  border: 2px solid #ffc107;
+}
+
+.reward-text {
+  font-size: 14px;
+  font-weight: bold;
+  color: #856404;
+}
+
+@keyframes pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.02); }
+}
+
+.ingredients-area::-webkit-scrollbar {
+  width: 8px;
+}
+
+.ingredients-area::-webkit-scrollbar-track {
+  background: #f5e6d3;
+}
+
+.ingredients-area::-webkit-scrollbar-thumb {
+  background: #d4a574;
+  border-radius: 4px;
+}
+</style>
