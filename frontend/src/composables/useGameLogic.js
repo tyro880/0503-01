@@ -18,6 +18,7 @@ export function useGameLogic() {
   
   const showShop = ref(false)
   const gamePhase = ref('playing')
+  const isForceClosed = ref(false)
   
   const dailyOrdersCompleted = ref(0)
   const dailyOrdersTarget = ref(5)
@@ -26,9 +27,13 @@ export function useGameLogic() {
   const basePatience = ref(30)
   const coinMultiplier = ref(1)
   const ordersMultiplier = ref(1)
+  const consumptionMultiplier = ref(1)
   
   const currentEvent = ref(null)
   const lockedIngredients = ref([])
+  
+  const reputation = ref(100)
+  const baseDailyOrders = ref(5)
   
   const shopItems = ref([
     {
@@ -63,6 +68,30 @@ export function useGameLogic() {
     }
   ])
   
+  const ingredientShopItems = ref([
+    { id: 'black-tea', name: '红茶', type: 'tea', pricePerUnit: 1, emoji: '🍵', unit: '份' },
+    { id: 'green-tea', name: '绿茶', type: 'tea', pricePerUnit: 1, emoji: '🍵', unit: '份' },
+    { id: 'milk-tea', name: '奶茶', type: 'tea', pricePerUnit: 1, emoji: '🍵', unit: '份' },
+    { id: 'pearl', name: '珍珠', type: 'topping', pricePerUnit: 1, emoji: '⚫', unit: '份' },
+    { id: 'coconut', name: '椰果', type: 'topping', pricePerUnit: 1, emoji: '🟡', unit: '份' },
+    { id: 'grass-jelly', name: '仙草', type: 'topping', pricePerUnit: 1, emoji: '🟤', unit: '份' },
+  ])
+  
+  const inventory = reactive({
+    'black-tea': { batches: [] },
+    'green-tea': { batches: [] },
+    'milk-tea': { batches: [] },
+    'pearl': { batches: [] },
+    'coconut': { batches: [] },
+    'grass-jelly': { batches: [] },
+    'pudding': { batches: [] },
+    'taro': { batches: [] },
+  })
+  
+  const pendingDeliveries = ref([])
+  
+  const purchaseCart = reactive({})
+  
   const pendingBonuses = reactive({
     timeBonus: 0,
     patienceBonus: 0
@@ -71,9 +100,38 @@ export function useGameLogic() {
   let timerInterval = null
   let customerIdCounter = 0
 
+  const totalInventory = computed(() => {
+    const result = {}
+    Object.keys(inventory).forEach(ingredientId => {
+      const batches = inventory[ingredientId]?.batches || []
+      result[ingredientId] = {
+        total: batches.reduce((sum, b) => sum + (b.quantity || 0), 0),
+        expired: batches.some(b => b.isExpired),
+        batches: batches
+      }
+    })
+    return result
+  })
+
+  const availableTeaCount = computed(() => {
+    const teas = ['black-tea', 'green-tea', 'milk-tea']
+    let count = 0
+    teas.forEach(teaId => {
+      if (totalInventory.value[teaId]?.total > 0) {
+        count++
+      }
+    })
+    return count
+  })
+
+  const allTeasEmpty = computed(() => {
+    return availableTeaCount.value === 0
+  })
+
   const canServe = computed(() => {
     if (!currentCustomer.value || !currentCustomer.value.order) return false
     if (cupContents.value.length === 0) return false
+    if (isForceClosed.value) return false
     
     const hasTea = cupContents.value.some(item => item.type === 'tea')
     if (!hasTea) return false
@@ -87,6 +145,187 @@ export function useGameLogic() {
     )
   })
 
+  const getIngredientTotal = (ingredientId) => {
+    return totalInventory.value[ingredientId]?.total || 0
+  }
+
+  const hasExpiredStock = (ingredientId) => {
+    return totalInventory.value[ingredientId]?.expired || false
+  }
+
+  const consumeInventory = (ingredientId, amount = 1) => {
+    if (!inventory[ingredientId]) return false
+    
+    const actualAmount = amount * consumptionMultiplier.value
+    let remaining = actualAmount
+    const batches = inventory[ingredientId].batches
+    
+    batches.sort((a, b) => {
+      if (a.isExpired !== b.isExpired) return a.isExpired ? -1 : 1
+      return (a.purchasedDay || 0) - (b.purchasedDay || 0)
+    })
+    
+    let usedExpired = false
+    
+    for (let i = 0; i < batches.length && remaining > 0; i++) {
+      const batch = batches[i]
+      if (batch.quantity <= 0) continue
+      
+      if (batch.isExpired) {
+        usedExpired = true
+      }
+      
+      if (batch.quantity <= remaining) {
+        remaining -= batch.quantity
+        batch.quantity = 0
+      } else {
+        batch.quantity -= remaining
+        remaining = 0
+      }
+    }
+    
+    inventory[ingredientId].batches = batches.filter(b => b.quantity > 0)
+    
+    return usedExpired
+  }
+
+  const addToCart = (ingredientId, quantity) => {
+    if (!purchaseCart[ingredientId]) {
+      purchaseCart[ingredientId] = 0
+    }
+    purchaseCart[ingredientId] += quantity
+    if (purchaseCart[ingredientId] < 0) purchaseCart[ingredientId] = 0
+  }
+
+  const removeFromCart = (ingredientId) => {
+    delete purchaseCart[ingredientId]
+  }
+
+  const getCartPrice = (ingredientId, quantity) => {
+    const item = ingredientShopItems.value.find(i => i.id === ingredientId)
+    if (!item) return 0
+    
+    const basePrice = item.pricePerUnit * quantity
+    if (quantity >= 50) {
+      return Math.floor(basePrice * 0.8)
+    }
+    return basePrice
+  }
+
+  const getTotalCartPrice = () => {
+    let total = 0
+    Object.keys(purchaseCart).forEach(ingredientId => {
+      const quantity = purchaseCart[ingredientId]
+      total += getCartPrice(ingredientId, quantity)
+    })
+    return total
+  }
+
+  const checkoutCart = () => {
+    const totalPrice = getTotalCartPrice()
+    if (coins.value < totalPrice) {
+      showModalMessage('error', '金币不足！')
+      return false
+    }
+    
+    const isRainyDay = currentEvent.value?.type === 'rainy-day'
+    
+    Object.keys(purchaseCart).forEach(ingredientId => {
+      const quantity = purchaseCart[ingredientId]
+      if (quantity <= 0) return
+      
+      const batch = {
+        quantity: quantity,
+        purchasedDay: dayNumber.value,
+        isExpired: false
+      }
+      
+      if (isRainyDay) {
+        pendingDeliveries.value.push({
+          ingredientId,
+          batch,
+          deliverOnDay: dayNumber.value + 1
+        })
+      } else {
+        if (!inventory[ingredientId]) {
+          inventory[ingredientId] = { batches: [] }
+        }
+        inventory[ingredientId].batches.push(batch)
+      }
+    })
+    
+    coins.value -= totalPrice
+    
+    Object.keys(purchaseCart).forEach(key => {
+      delete purchaseCart[key]
+    })
+    
+    if (isRainyDay) {
+      showModalMessage('success', '购买成功！由于下雨天，原料将于明天送达。')
+    } else {
+      showModalMessage('success', '购买成功！原料已入库。')
+    }
+    
+    return true
+  }
+
+  const processDeliveries = () => {
+    const today = dayNumber.value
+    const toDeliver = pendingDeliveries.value.filter(d => d.deliverOnDay === today)
+    
+    toDeliver.forEach(delivery => {
+      if (!inventory[delivery.ingredientId]) {
+        inventory[delivery.ingredientId] = { batches: [] }
+      }
+      inventory[delivery.ingredientId].batches.push(delivery.batch)
+    })
+    
+    pendingDeliveries.value = pendingDeliveries.value.filter(d => d.deliverOnDay !== today)
+    
+    if (toDeliver.length > 0) {
+      showModalMessage('info', `${toDeliver.length} 批原料已送达！`)
+    }
+  }
+
+  const updateExpiration = () => {
+    const today = dayNumber.value
+    Object.keys(inventory).forEach(ingredientId => {
+      const batches = inventory[ingredientId]?.batches || []
+      batches.forEach(batch => {
+        if (today >= (batch.purchasedDay || 0) + 2) {
+          batch.isExpired = true
+        }
+      })
+    })
+  }
+
+  const applyReputationPenalty = (reason) => {
+    reputation.value = Math.max(0, reputation.value - 10)
+    showModalMessage('error', `使用了变质原料！口碑 -10。原因：${reason}`)
+  }
+
+  const getOrdersMultiplierByReputation = () => {
+    if (reputation.value >= 90) return 1.2
+    if (reputation.value >= 70) return 1.0
+    if (reputation.value >= 50) return 0.8
+    if (reputation.value >= 30) return 0.6
+    return 0.4
+  }
+
+  const forceCloseShop = () => {
+    isForceClosed.value = true
+    showModalMessage('error', '所有茶底已售罄！店铺被迫关门。')
+    
+    if (timerInterval) {
+      clearInterval(timerInterval)
+      timerInterval = null
+    }
+    
+    setTimeout(() => {
+      endDay()
+    }, 2000)
+  }
+
   const initGame = async () => {
     try {
       const response = await axios.get(`${API_BASE}/game/init`)
@@ -94,6 +333,8 @@ export function useGameLogic() {
         dayNumber.value = response.data.data.dayNumber
         coins.value = response.data.data.coins
         unlockedIngredients.value = response.data.data.ingredients.filter(ing => ing.unlocked)
+        
+        initInventory()
         
         startDay()
       }
@@ -103,9 +344,24 @@ export function useGameLogic() {
     }
   }
 
+  const initInventory = () => {
+    const starterIngredients = ['black-tea', 'green-tea', 'milk-tea', 'pearl', 'coconut', 'grass-jelly']
+    starterIngredients.forEach(id => {
+      if (!inventory[id]) {
+        inventory[id] = { batches: [] }
+      }
+      inventory[id].batches = [{
+        quantity: 100,
+        purchasedDay: 1,
+        isExpired: false
+      }]
+    })
+  }
+
   const initMockData = () => {
     dayNumber.value = 1
     coins.value = 100
+    reputation.value = 100
     unlockedIngredients.value = [
       { id: 'black-tea', name: '红茶', type: 'tea', unlocked: true, order: 1 },
       { id: 'green-tea', name: '绿茶', type: 'tea', unlocked: true, order: 2 },
@@ -121,6 +377,8 @@ export function useGameLogic() {
       { id: 'normal-sugar', name: '正常糖', type: 'sugar', unlocked: true, order: 3 },
     ]
     
+    initInventory()
+    
     startDay()
   }
 
@@ -131,6 +389,11 @@ export function useGameLogic() {
     cupContents.value = []
     lockedIngredients.value = []
     gamePhase.value = 'playing'
+    isForceClosed.value = false
+    consumptionMultiplier.value = 1
+    
+    processDeliveries()
+    updateExpiration()
     
     applyDayBonuses()
     checkAndApplyEvent()
@@ -151,6 +414,7 @@ export function useGameLogic() {
     currentEvent.value = null
     coinMultiplier.value = 1
     ordersMultiplier.value = 1
+    consumptionMultiplier.value = 1
     currentTimeLimit.value = baseTimeLimit.value
     
     if (day % 7 === 0) {
@@ -165,28 +429,30 @@ export function useGameLogic() {
       currentEvent.value = {
         type: 'influencer-day',
         name: '网红日',
-        description: '订单翻倍、奖励金币×1.5',
+        description: '订单翻倍、奖励金币×1.5、原料消耗翻倍',
         emoji: '📸'
       }
       coinMultiplier.value = 1.5
       ordersMultiplier.value = 2
+      consumptionMultiplier.value = 2
     } else if (day % 3 === 0) {
       currentEvent.value = {
         type: 'rainy-day',
         name: '下雨天',
-        description: '顾客耐心-5秒、订单+1',
+        description: '顾客耐心-5秒、订单+1、进货次日送达',
         emoji: '🌧️'
       }
       basePatience.value = Math.max(15, basePatience.value - 5)
       ordersMultiplier.value = 1.5
     }
     
-    dailyOrdersTarget.value = Math.ceil(5 * ordersMultiplier.value)
+    const reputationMultiplier = getOrdersMultiplierByReputation()
+    dailyOrdersTarget.value = Math.ceil(baseDailyOrders.value * ordersMultiplier.value * reputationMultiplier)
   }
 
   const applyEquipmentFailure = () => {
     const allAvailable = unlockedIngredients.value.filter(
-      ing => ing.type === 'tea' || ing.type === 'topping'
+      ing => (ing.type === 'tea' || ing.type === 'topping') && getIngredientTotal(ing.id) > 0
     )
     if (allAvailable.length > 0) {
       const randomIndex = Math.floor(Math.random() * allAvailable.length)
@@ -205,16 +471,24 @@ export function useGameLogic() {
   const createCustomer = () => {
     customerIdCounter++
     
-    const availableTeas = availableIngredients.value.filter(ing => ing.type === 'tea')
-    const availableToppings = availableIngredients.value.filter(ing => ing.type === 'topping')
+    const availableTeas = availableIngredients.value.filter(
+      ing => ing.type === 'tea' && getIngredientTotal(ing.id) > 0
+    )
+    const availableToppings = availableIngredients.value.filter(
+      ing => ing.type === 'topping' && getIngredientTotal(ing.id) > 0
+    )
     const ices = unlockedIngredients.value.filter(ing => ing.type === 'ice')
     const sugars = unlockedIngredients.value.filter(ing => ing.type === 'sugar')
+    
+    if (availableTeas.length === 0) {
+      return null
+    }
     
     const selectedTea = availableTeas[Math.floor(Math.random() * availableTeas.length)]
     
     const selectedToppings = []
     const numToppings = Math.floor(Math.random() * 3)
-    for (let i = 0; i < numToppings; i++) {
+    for (let i = 0; i < numToppings && availableToppings.length > 0; i++) {
       const topping = availableToppings[Math.floor(Math.random() * availableToppings.length)]
       if (topping && !selectedToppings.find(t => t.id === topping.id)) {
         selectedToppings.push({ ...topping })
@@ -243,6 +517,15 @@ export function useGameLogic() {
   }
 
   const startNextCustomer = () => {
+    if (allTeasEmpty.value && !isForceClosed.value) {
+      forceCloseShop()
+      return
+    }
+    
+    if (isForceClosed.value) {
+      return
+    }
+    
     if (timerInterval) {
       clearInterval(timerInterval)
       timerInterval = null
@@ -250,7 +533,13 @@ export function useGameLogic() {
     
     if (customers.value.length === 0) {
       if (dailyOrdersCompleted.value < dailyOrdersTarget.value) {
-        customers.value.push(createCustomer())
+        const newCustomer = createCustomer()
+        if (newCustomer) {
+          customers.value.push(newCustomer)
+        } else {
+          endDay()
+          return
+        }
       } else {
         endDay()
         return
@@ -313,6 +602,13 @@ export function useGameLogic() {
 
   const addIngredient = (ingredient) => {
     if (!ingredient) return
+    
+    if (ingredient.type === 'tea' || ingredient.type === 'topping') {
+      if (getIngredientTotal(ingredient.id) <= 0) {
+        showModalMessage('warning', `${ingredient.name} 库存不足！`)
+        return
+      }
+    }
     
     if (lockedIngredients.value.includes(ingredient.id)) {
       showModalMessage('warning', `${ingredient.name} 因设备检修暂时不可用！`)
@@ -378,7 +674,26 @@ export function useGameLogic() {
     const order = currentCustomer.value.order
     const isCorrect = checkOrder(order)
     
-    if (isCorrect) {
+    let usedExpired = false
+    const cupTea = cupContents.value.find(item => item.type === 'tea')
+    if (cupTea) {
+      if (consumeInventory(cupTea.id)) {
+        usedExpired = true
+      }
+    }
+    
+    const cupToppings = cupContents.value.filter(item => item.type === 'topping')
+    cupToppings.forEach(topping => {
+      if (consumeInventory(topping.id)) {
+        usedExpired = true
+      }
+    })
+    
+    if (usedExpired) {
+      applyReputationPenalty('使用了过期原料')
+    }
+    
+    if (isCorrect && !usedExpired) {
       const reward = Math.floor(order.reward * coinMultiplier.value)
       coins.value += reward
       dailyOrdersCompleted.value++
@@ -391,19 +706,32 @@ export function useGameLogic() {
       
       recordRevenue(true, reward)
     } else {
-      const penalty = 5
+      const penalty = usedExpired ? 10 : 5
       coins.value = Math.max(0, coins.value - penalty)
       
-      showModalMessage('error', `订单错误！扣除 ${penalty} 金币 😢`)
+      const errorMessage = usedExpired 
+        ? `使用了变质原料！扣除 ${penalty} 金币 😢` 
+        : `订单错误！扣除 ${penalty} 金币 😢`
+      showModalMessage('error', errorMessage)
       
       recordRevenue(false, -penalty)
+    }
+    
+    if (allTeasEmpty.value) {
+      setTimeout(() => {
+        forceCloseShop()
+      }, 1500)
+      return
     }
     
     setTimeout(() => {
       removeCurrentCustomer()
       
       if (dailyOrdersCompleted.value < dailyOrdersTarget.value && customers.value.length < 5) {
-        customers.value.push(createCustomer())
+        const newCustomer = createCustomer()
+        if (newCustomer) {
+          customers.value.push(newCustomer)
+        }
       }
       
       startNextCustomer()
@@ -545,9 +873,25 @@ export function useGameLogic() {
     showShop,
     gamePhase,
     shopItems,
+    ingredientShopItems,
     currentEvent,
     dailyOrdersCompleted,
     dailyOrdersTarget,
+    reputation,
+    inventory,
+    totalInventory,
+    pendingDeliveries,
+    purchaseCart,
+    isForceClosed,
+    allTeasEmpty,
+    consumptionMultiplier,
+    getIngredientTotal,
+    hasExpiredStock,
+    addToCart,
+    removeFromCart,
+    getCartPrice,
+    getTotalCartPrice,
+    checkoutCart,
     initGame,
     addIngredient,
     removeIngredient,

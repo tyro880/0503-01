@@ -3,6 +3,7 @@
     <StatusBar 
       :day-number="dayNumber" 
       :coins="coins"
+      :reputation="reputation"
       :current-time="currentCustomer?.timeLeft"
       :max-time="currentCustomer?.maxTime || 30"
       :current-event="currentEvent"
@@ -20,11 +21,13 @@
         :ingredients="availableIngredients"
         :current-order="currentCustomer?.order"
         :cup-contents="cupContents"
+        :can-serve="canServe"
+        :inventory="totalInventory"
+        :is-force-closed="isForceClosed"
         @add-ingredient="addIngredient"
         @remove-ingredient="removeIngredient"
         @serve-drink="serveDrink"
         @clear-cup="clearCup"
-        :can-serve="canServe"
       />
     </div>
     
@@ -39,8 +42,14 @@
       v-if="showShop"
       :day-number="dayNumber"
       :coins="coins"
+      :reputation="reputation"
       :shop-items="shopItems"
+      :ingredient-shop-items="ingredientShopItems"
+      :purchase-cart="purchaseCart"
+      :total-inventory="totalInventory"
       @buy-item="buyShopItem"
+      @add-to-cart="addToCart"
+      @checkout-cart="checkoutCart"
       @start-next-day="startNextDay"
     />
   </div>
@@ -69,9 +78,14 @@ const {
   modalMessage,
   showShop,
   shopItems,
+  ingredientShopItems,
   currentEvent,
   dailyOrdersCompleted,
   dailyOrdersTarget,
+  reputation,
+  totalInventory,
+  purchaseCart,
+  isForceClosed,
   initGame,
   addIngredient,
   removeIngredient,
@@ -79,6 +93,8 @@ const {
   serveDrink,
   closeModal,
   buyShopItem,
+  addToCart,
+  checkoutCart,
   startNextDay,
 } = useGameLogic()
 

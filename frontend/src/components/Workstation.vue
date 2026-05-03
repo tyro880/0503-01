@@ -1,5 +1,13 @@
 <template>
   <div class="workstation pixel-border">
+    <div class="force-closed-overlay" v-if="isForceClosed">
+      <div class="closed-message">
+        <span class="closed-emoji">🚪</span>
+        <span class="closed-text pixel-text">店铺已关闭</span>
+        <span class="closed-reason pixel-text">所有茶底已售罄</span>
+      </div>
+    </div>
+    
     <div class="workstation-layout">
       <div class="cup-area">
         <h4 class="area-title pixel-text">杯子</h4>
@@ -72,12 +80,18 @@
               class="ingredient-item pixel-border tea-item"
               :class="{ 
                 'selected': selectedTea?.id === ing.id,
+                'out-of-stock': getStock(ing.id) <= 0,
+                'has-expired': hasExpired(ing.id),
                 [ing.id]: true
               }"
               @click="selectTea(ing)"
             >
               <span class="tea-color-indicator" :class="ing.id"></span>
               <span class="ingredient-name pixel-text">{{ ing.name }}</span>
+              <span class="stock-badge pixel-text" :class="getStockClass(ing.id)">
+                {{ getStock(ing.id) }}
+              </span>
+              <span class="expired-badge" v-if="hasExpired(ing.id)">⚠️</span>
             </div>
           </div>
         </div>
@@ -89,11 +103,22 @@
               v-for="ing in toppingIngredients" 
               :key="ing.id"
               class="ingredient-item pixel-border topping-item"
-              :class="[ing.id, { 'selected': isToppingSelected(ing.id) }]"
+              :class="[
+                ing.id, 
+                { 
+                  'selected': isToppingSelected(ing.id),
+                  'out-of-stock': getStock(ing.id) <= 0,
+                  'has-expired': hasExpired(ing.id)
+                }
+              ]"
               @click="toggleTopping(ing)"
             >
               <span class="topping-emoji">{{ getToppingEmoji(ing.id) }}</span>
               <span class="ingredient-name pixel-text topping-label">{{ ing.name }}</span>
+              <span class="stock-badge pixel-text" :class="getStockClass(ing.id)">
+                {{ getStock(ing.id) }}
+              </span>
+              <span class="expired-badge" v-if="hasExpired(ing.id)">⚠️</span>
             </div>
           </div>
         </div>
@@ -210,6 +235,14 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  inventory: {
+    type: Object,
+    default: () => ({}),
+  },
+  isForceClosed: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 const emit = defineEmits(['add-ingredient', 'remove-ingredient', 'serve-drink', 'clear-cup'])
@@ -245,6 +278,21 @@ const iceIngredients = computed(() =>
 const sugarIngredients = computed(() => 
   props.ingredients.filter(ing => ing.type === 'sugar')
 )
+
+const getStock = (ingredientId) => {
+  return props.inventory[ingredientId]?.total || 0
+}
+
+const hasExpired = (ingredientId) => {
+  return props.inventory[ingredientId]?.expired || false
+}
+
+const getStockClass = (ingredientId) => {
+  const stock = getStock(ingredientId)
+  if (stock <= 0) return 'empty'
+  if (stock < 20) return 'low'
+  return 'normal'
+}
 
 const cupLayers = computed(() => {
   const layers = []
@@ -300,6 +348,10 @@ const hasCorrectSugar = computed(() => {
 })
 
 const selectTea = (tea) => {
+  if (getStock(tea.id) <= 0) {
+    return
+  }
+  
   if (selectedTea.value?.id === tea.id) {
     removeTea()
     return
@@ -327,6 +379,10 @@ const removeTea = () => {
 }
 
 const toggleTopping = (topping) => {
+  if (getStock(topping.id) <= 0) {
+    return
+  }
+  
   const existingIndex = selectedToppings.value.findIndex(t => t.id === topping.id)
   
   if (existingIndex !== -1) {
@@ -442,6 +498,46 @@ const getItemEmoji = (item) => {
   background-color: #ffe4c4;
   padding: 15px;
   overflow: hidden;
+  position: relative;
+}
+
+.force-closed-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.7);
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.closed-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 30px 50px;
+  background-color: #ffe4c4;
+  border: 4px solid #8b4513;
+  border-radius: 8px;
+}
+
+.closed-emoji {
+  font-size: 48px;
+}
+
+.closed-text {
+  font-size: 24px;
+  font-weight: bold;
+  color: #c62828;
+}
+
+.closed-reason {
+  font-size: 16px;
+  color: #5d4037;
 }
 
 .workstation-layout {
@@ -670,7 +766,7 @@ const getItemEmoji = (item) => {
   pointer-events: none;
 }
 
-.ingredient-item:hover {
+.ingredient-item:hover:not(.out-of-stock) {
   background-color: #fff3cd;
   transform: translateY(-2px);
   box-shadow: 
@@ -692,6 +788,31 @@ const getItemEmoji = (item) => {
 
 .ingredient-item.selected:hover {
   background-color: #a5d6a7;
+}
+
+.ingredient-item.out-of-stock {
+  opacity: 0.4;
+  cursor: not-allowed;
+  filter: grayscale(1);
+}
+
+.ingredient-item.out-of-stock::after {
+  content: '售罄';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-15deg);
+  font-size: 14px;
+  font-weight: bold;
+  color: #c62828;
+  background-color: rgba(255, 255, 255, 0.9);
+  padding: 4px 12px;
+  border: 2px solid #c62828;
+  z-index: 10;
+}
+
+.ingredient-item.has-expired {
+  box-shadow: 0 0 8px rgba(244, 67, 54, 0.5);
 }
 
 .tea-color-indicator {
@@ -736,6 +857,40 @@ const getItemEmoji = (item) => {
   font-size: 24px;
 }
 
+.stock-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  font-size: 11px;
+  font-weight: bold;
+  padding: 2px 6px;
+  border-radius: 3px;
+  z-index: 5;
+}
+
+.stock-badge.normal {
+  background-color: #4caf50;
+  color: #fff;
+}
+
+.stock-badge.low {
+  background-color: #ff9800;
+  color: #fff;
+}
+
+.stock-badge.empty {
+  background-color: #f44336;
+  color: #fff;
+}
+
+.expired-badge {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  font-size: 14px;
+  z-index: 5;
+}
+
 .topping-item.pearl {
   background-color: #424242;
   border-color: #212121;
@@ -746,7 +901,7 @@ const getItemEmoji = (item) => {
     radial-gradient(circle at 30% 30%, #616161 20%, #424242 60%);
 }
 
-.topping-item.pearl:hover {
+.topping-item.pearl:hover:not(.out-of-stock) {
   background-color: #616161;
 }
 
@@ -770,7 +925,7 @@ const getItemEmoji = (item) => {
     radial-gradient(circle at 30% 30%, #fffde7 20%, #fff9c4 60%);
 }
 
-.topping-item.coconut:hover {
+.topping-item.coconut:hover:not(.out-of-stock) {
   background-color: #fff59d;
 }
 
@@ -794,7 +949,7 @@ const getItemEmoji = (item) => {
     radial-gradient(circle at 30% 30%, #795548 20%, #5d4037 60%);
 }
 
-.topping-item.grass-jelly:hover {
+.topping-item.grass-jelly:hover:not(.out-of-stock) {
   background-color: #795548;
 }
 
@@ -818,7 +973,7 @@ const getItemEmoji = (item) => {
     radial-gradient(circle at 30% 30%, #ffdb9b 20%, #ffcc80 60%);
 }
 
-.topping-item.pudding:hover {
+.topping-item.pudding:hover:not(.out-of-stock) {
   background-color: #ffd59a;
 }
 
@@ -842,7 +997,7 @@ const getItemEmoji = (item) => {
     radial-gradient(circle at 30% 30%, #e1bee7 20%, #ce93d8 60%);
 }
 
-.topping-item.taro:hover {
+.topping-item.taro:hover:not(.out-of-stock) {
   background-color: #d6a7de;
 }
 

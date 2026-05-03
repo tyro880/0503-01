@@ -13,6 +13,12 @@
         <span class="pixel-text">天</span>
       </div>
       
+      <div class="status-item reputation-info" v-if="reputation !== undefined">
+        <span class="reputation-icon">⭐</span>
+        <span class="reputation-label pixel-text">口碑:</span>
+        <span class="reputation-amount pixel-text" :class="reputationClass">{{ reputation }}</span>
+      </div>
+      
       <div class="status-item orders-info" v-if="ordersCompleted !== null">
         <span class="orders-label pixel-text">订单:</span>
         <span class="orders-amount pixel-text">{{ ordersCompleted }}/{{ ordersTarget }}</span>
@@ -49,6 +55,10 @@ const props = defineProps({
     type: Number,
     required: true,
   },
+  reputation: {
+    type: Number,
+    default: undefined,
+  },
   currentTime: {
     type: Number,
     default: null,
@@ -81,6 +91,13 @@ const timerColor = computed(() => {
   if (props.currentTime > 20) return '#4caf50'
   if (props.currentTime > 10) return '#ff9800'
   return '#f44336'
+})
+
+const reputationClass = computed(() => {
+  if (props.reputation >= 70) return 'good'
+  if (props.reputation >= 50) return 'normal'
+  if (props.reputation >= 30) return 'bad'
+  return 'critical'
 })
 </script>
 
@@ -123,7 +140,7 @@ const timerColor = computed(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 15px 30px;
+  padding: 12px 25px;
   background-color: #ffe4c4;
   border-radius: 0 0 4px 4px;
   height: 60px;
@@ -132,17 +149,53 @@ const timerColor = computed(() => {
 .status-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
 }
 
 .day-info {
-  font-size: 24px;
+  font-size: 20px;
   font-weight: bold;
 }
 
 .day-number {
-  font-size: 28px;
+  font-size: 24px;
   color: #d2691e;
+}
+
+.reputation-info {
+  gap: 4px;
+}
+
+.reputation-icon {
+  font-size: 22px;
+}
+
+.reputation-label {
+  font-size: 14px;
+  color: #5d4037;
+  font-weight: bold;
+}
+
+.reputation-amount {
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.reputation-amount.good {
+  color: #4caf50;
+}
+
+.reputation-amount.normal {
+  color: #ff9800;
+}
+
+.reputation-amount.bad {
+  color: #f44336;
+}
+
+.reputation-amount.critical {
+  color: #d32f2f;
+  animation: pulse 1s infinite;
 }
 
 .orders-info {
@@ -150,30 +203,30 @@ const timerColor = computed(() => {
 }
 
 .orders-label {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: bold;
   color: #8b4513;
 }
 
 .orders-amount {
-  font-size: 20px;
+  font-size: 18px;
   font-weight: bold;
   color: #d2691e;
 }
 
 .coins-info {
-  gap: 8px;
+  gap: 6px;
 }
 
 .coin-icon {
-  font-size: 28px;
+  font-size: 26px;
   color: #ffd700;
   font-weight: bold;
   text-shadow: 1px 1px 0 #b8860b;
 }
 
 .coins-amount {
-  font-size: 24px;
+  font-size: 22px;
   font-weight: bold;
   color: #daa520;
 }
@@ -183,12 +236,12 @@ const timerColor = computed(() => {
 }
 
 .timer-icon {
-  font-size: 24px;
+  font-size: 22px;
 }
 
 .timer-bar {
-  width: 150px;
-  height: 20px;
+  width: 120px;
+  height: 18px;
   background-color: #8b4513;
   border: 2px solid #2c1810;
   position: relative;
@@ -200,13 +253,13 @@ const timerColor = computed(() => {
 }
 
 .timer-text {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: bold;
   min-width: 40px;
 }
 
 @keyframes pulse {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.9; }
+  50% { opacity: 0.7; }
 }
 </style>
